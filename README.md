@@ -194,8 +194,8 @@ Supplier Accepts/Declines
 
 **1. Clone Repository**
 ```bash
-git clone https://github.com/yourusername/imas.git
-cd imas/IMAS
+git clone https://github.com/jagadeesh-boyalla-03/IndiaMART-AI-Assistant.git
+cd IndiaMART-AI-Assistant
 ```
 
 **2. Install Dependencies**
@@ -209,7 +209,7 @@ npm install
 mysql -u root -p < database/schema.sql
 
 # Load sample data (30 suppliers, 20 requirements)
-mysql -u root -p imas < database/sample-data.sql
+mysql -u root -p indiamart_ai < database/seed.sql
 ```
 
 **4. Configure Environment**
@@ -304,29 +304,31 @@ LOG_LEVEL=debug                       # debug|info|warn|error
 
 ## Database
 
-### Schema Overview (14 Tables)
+### Schema Overview (16 Tables)
 
-#### IndiaMART Core Tables (5)
-| Table | Records | Purpose |
-|-------|---------|---------|
-| **suppliers** | 30 | Supplier profiles, company info, contact |
-| **requirements** | 20 | Buyer purchase requirements |
-| **requirement_matches** | Auto | Match history & status tracking |
-| **categories** | 5 | Product categories |
-| **membership_plans** | 3 | Supplier plan tiers (Basic, Premium, Enterprise) |
+#### Vector Search Choice
+- **Choice**: **MySQL native `VECTOR` / `JSON` embedding storage** in the same MySQL database.
+- **Why**: Keeps all 5 IndiaMART tables and 11 AI tables in one ACID-compliant MySQL database without managing a separate PostgreSQL/`pgvector` instance, avoiding sync issues and simplifying deployment.
 
-#### AI System Tables (9)
-| Table | Purpose |
-|-------|---------|
-| **knowledge_sources** | Uploaded docs, pages, sitemaps |
-| **ai_rules** | Admin-defined behavior rules |
-| **ai_skills** | Step-by-step guides (JSON format) |
-| **ai_keys** | Encrypted provider API keys |
-| **tickets** | Chat/email conversation threads |
-| **ticket_messages** | Individual messages with AI metadata |
-| **ai_logs** | API calls, tokens used, costs |
-| **email_history** | Email drafts and sent messages |
-| **corrections_lessons** | Bad answers for future training |
+#### IndiaMART Core Tables (5 — Preserved, No Column Changes)
+- `suppliers` (`supplier_id`, `first_name`, `last_name`, `email`, `phone`, `company`, `category_id`, `plan_id`, `city`, `about`, `products`, `min_order_quantity`, `website`, `status`, `signup_date`)
+- `categories` (`category_id`, `category_name`)
+- `membership_plans` (`plan_id`, `plan_name`, `priority`)
+- `requirements` (`requirement_id`, `buyer_name`, `email`, `phone`, `product_needed`, `quantity`, `city`, `category_id`, `created_at`)
+- `requirement_matches` (`match_id`, `requirement_id`, `supplier_id`, `notification_status`, `match_status`, `quote_amount`, `updated_at`)
+
+#### New AI System Tables (11)
+- `knowledge_sources` (`source_id`, `source_type`, `title`, `source_url`, `is_included`, `last_synced_at`, `created_at`)
+- `knowledge_chunks` (`chunk_id`, `source_id`, `content`, `embedding`, `source_label`, `updated_at`)
+- `rules` (`rule_id`, `rule_name`, `rule_text`, `is_active`, `version`, `updated_at`)
+- `skills` (`skill_id`, `skill_name`, `trigger_keywords`, `steps_text`, `is_active`, `version`, `updated_at`)
+- `ai_keys` (`key_id`, `provider`, `model_name`, `encrypted_key`, `priority_order`, `is_active`, `last_tested_status`, `created_at`)
+- `ai_call_logs` (`log_id`, `ticket_id`, `provider`, `model_name`, `tokens_used`, `cost_usd`, `latency_ms`, `status`, `created_at`)
+- `tickets` (`ticket_id`, `channel`, `user_type`, `supplier_id`, `requirement_id`, `status`, `created_at`, `updated_at`)
+- `ticket_messages` (`message_id`, `ticket_id`, `sender_type`, `message_text`, `masked_text`, `is_draft`, `draft_status`, `created_at`)
+- `emails` (`email_id`, `ticket_id`, `message_id_header`, `in_reply_to`, `thread_id`, `sender`, `recipient`, `subject`, `body_text`, `direction`, `has_replied`, `created_at`)
+- `lessons` (`lesson_id`, `question`, `bad_answer`, `correct_answer`, `is_active`, `created_at`)
+- `listing_changes` (`change_id`, `supplier_id`, `field_name`, `old_value`, `new_value`, `confirmed_at`)
 
 #### Sample Data
 ```
@@ -969,28 +971,22 @@ npm run build
 
 ### Project Structure
 ```
-IMAS/
-├── server.js                 # Express entry point
+IndiaMART-AI-Assistant/
 ├── database/
-│   ├── schema.sql           # Database structure (14 tables)
-│   └── sample-data.sql      # Test data (30 suppliers, 20 reqs)
-├── matching/
-│   └── matcher.js           # Requirement matching algorithm
-├── routes/
-│   ├── buyer.js             # Buyer chat endpoints
-│   ├── supplier.js          # Supplier endpoints
-│   ├── admin.js             # Admin endpoints
-│   └── tickets.js           # Ticket management
-├── services/
-│   ├── ai-provider.js       # Multi-AI provider handler
-│   ├── email-service.js     # Gmail/IMAP integration
-│   └── knowledge-service.js # Knowledge base management
-├── middleware/
-│   ├── auth.js              # JWT verification
-│   └── validation.js        # Input validation
-├── package.json             # Dependencies
-├── .env.example             # Configuration template
-└── README.md               # This file
+│   ├── schema.sql                # Database structure (16 tables)
+│   └── seed.sql                  # Sample data (30 suppliers, 20 reqs)
+├── public/
+│   ├── sitemap.xml               # Sample website sitemap
+│   ├── support.html              # Sample support page
+│   ├── how-to-sell.html          # Sample how-to page
+│   └── blog-b2b-sourcing.html    # Sample blog page
+├── src/
+│   └── services/
+│       ├── matchingService.js    # Requirement matching algorithm
+│       ├── aiProviderService.js  # Multi-AI BYOK & fallback
+│       ├── knowledgeService.js   # Knowledge Brain ingestion & search
+│       └── rulesSkillsService.js # Rules & skills management
+└── README.md                     # This file
 ```
 
 ---
