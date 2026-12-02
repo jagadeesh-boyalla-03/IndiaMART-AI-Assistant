@@ -87,48 +87,60 @@ Built with Node.js, MySQL, and multi-AI provider support (Gemini, OpenAI, Claude
 ## Architecture
 
 ### System Flow
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                     CLIENT LAYER                                 │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────────┐       │
-│  │ Buyer Chat   │  │Supplier Chat │  │  Admin Console   │       │
-│  └──────┬───────┘  └──────┬───────┘  └────────┬─────────┘       │
-└─────────┼──────────────────┼──────────────────┼─────────────────┘
-          │                  │                  │
-          └──────────────────┼──────────────────┘
-                             │
-┌─────────────────────────────▼─────────────────────────────────────┐
-│                   EXPRESS.JS API LAYER                            │
-│  ┌────────────┐ ┌────────────┐ ┌────────────┐ ┌──────────────┐  │
-│  │ Chat API   │ │Match API   │ │Admin API   │ │Ticket API    │  │
-│  └────────┬───┘ └────────┬───┘ └────────┬───┘ └──────┬───────┘  │
-│           │              │             │             │           │
-│  ┌────────▼───────────────▼─────────────▼─────────────▼────────┐ │
-│  │        AI ORCHESTRATION LAYER                               │ │
-│  │  ┌──────────────────────────────────────────────────────┐  │ │
-│  │  │ Provider Router • Prompt Manager • Token Counter    │  │ │
-│  │  └──────────────────────────────────────────────────────┘  │ │
-│  └────────┬──────────────────────────────────────────────────┘ │
-└───────────┼─────────────────────────────────────────────────────┘
-            │
-┌───────────▼─────────────────────────────────────────────────────┐
-│          EXTERNAL AI PROVIDERS (Fallback Chain)                 │
-│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────────────┐  │
-│  │  Gemini  │→│ OpenAI   │→│  Claude  │→│  OpenRouter      │  │
-│  └──────────┘ └──────────┘ └──────────┘ └──────────────────┘  │
-└──────────────────────────────────────────────────────────────────┘
-            │
-┌───────────▼─────────────────────────────────────────────────────┐
-│              MYSQL DATABASE (14 TABLES)                          │
-│  ┌─────────────────────┐  ┌─────────────────────┐             │
-│  │ IndiaMART Core      │  │ AI System           │             │
-│  │ • Suppliers (30)    │  │ • Knowledge Brain   │             │
-│  │ • Requirements (20) │  │ • Rules & Skills    │             │
-│  │ • Categories (5)    │  │ • Tickets           │             │
-│  │ • Matches           │  │ • Email History     │             │
-│  │ • Plans             │  │ • AI Logs           │             │
-│  └─────────────────────┘  └─────────────────────┘             │
-└──────────────────────────────────────────────────────────────────┘
+
+```mermaid
+flowchart TB
+    subgraph CLIENT["Client Layer"]
+        direction LR
+        B["Buyer Chat"]
+        S["Supplier Chat"]
+        A["Admin Console"]
+    end
+
+    subgraph API["Express.js API Layer"]
+        direction LR
+        CH["Chat API"]
+        MA["Match API"]
+        AD["Admin API"]
+        TK["Ticket API"]
+    end
+
+    subgraph BRAIN["AI Orchestration Layer"]
+        PM["Provider Router • Prompt Manager • Token Counter"]
+    end
+
+    subgraph LLM["External AI Providers (Fallback Chain)"]
+        direction LR
+        G["Gemini"] --> O["OpenAI"] --> C["Claude"] --> R["OpenRouter"]
+    end
+
+    subgraph DB["MySQL Database (14 Tables)"]
+        direction LR
+        CORE[("IndiaMART Core<br/>Suppliers (30) • Requirements (20)<br/>Categories (5) • Matches • Plans")]
+        AIT[("AI System<br/>Knowledge Brain • Rules & Skills<br/>Tickets • Email History • AI Logs")]
+    end
+
+    B --> CH
+    S --> CH
+    A --> AD
+    CH --> PM
+    MA --> PM
+    AD --> PM
+    TK --> PM
+    PM --> G
+    PM --> CORE
+    PM --> AIT
+
+    classDef client fill:#0969da,stroke:#0550ae,color:#fff
+    classDef api fill:#2ea44f,stroke:#1a7f37,color:#fff
+    classDef ai fill:#8250df,stroke:#6639ba,color:#fff
+    classDef llm fill:#fb8500,stroke:#c26700,color:#fff
+    classDef db fill:#bf3989,stroke:#99286e,color:#fff
+    class B,S,A client
+    class CH,MA,AD,TK api
+    class PM ai
+    class G,O,C,R llm
+    class CORE,AIT db
 ```
 
 ### Data Flow: Requirement Matching
@@ -1066,10 +1078,9 @@ MIT License - See [LICENSE](LICENSE) file for details
 
 <div align="center">
 
-**Made with  for IndiaMART**
 
 [⬆ Back to top](#)
 
-**Last Updated**: 2 Dec 2026 | **Version**: 1.0.0 | **Status**:  Production Ready
+**Last Updated**: 2 Dec 2026 
 
 </div>
