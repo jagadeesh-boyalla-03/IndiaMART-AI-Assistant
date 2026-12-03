@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IndiaMART AI Assistant - Stage 1</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f4f6f9; color: #222; }
+    header { background: #1c4e80; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+    .tabs button { background: rgba(255,255,255,0.2); border: none; color: #fff; padding: 8px 14px; margin-left: 8px; cursor: pointer; border-radius: 4px; }
+    .tabs button.active { background: #fff; color: #1c4e80; font-weight: bold; }
+    main { max-width: 960px; margin: 24px auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .hidden { display: none; }
+    #chat-box { height: 340px; overflow-y: auto; border: 1px solid #ddd; padding: 12px; border-radius: 6px; margin-bottom: 12px; background: #fafafa; }
+    .msg { margin: 8px 0; padding: 10px 14px; border-radius: 6px; max-width: 80%; white-space: pre-wrap; line-height: 1.5; }
+    .msg.user { background: #1c4e80; color: #fff; margin-left: auto; }
+    .msg.ai { background: #e9ecef; color: #222; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+    input, select, textarea { padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; }
+    button.primary { background: #1c4e80; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+    .card { border: 1px solid #ddd; padding: 12px; border-radius: 6px; margin-top: 12px; background: #f9fbfd; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>IndiaMART AI Assistant</strong> (Stage 1)</div>
+    <div class="tabs">
+      <button id="tab-buyer" class="active" onclick="showTab('buyer')">Buyer Chat</button>
+      <button id="tab-admin" onclick="showTab('admin')">Admin Console</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- BUYER CHAT -->
+    <section id="section-buyer">
+      <h2>Buyer Chat (English / Hindi)</h2>
+      <div id="chat-box"></div>
+      <div class="row">
+        <input id="buyer-city" placeholder="Your city (optional, e.g. Delhi)" style="max-width: 200px;" />
+        <input id="chat-input" placeholder="Ask about products, suppliers, or type in Hindi..." />
+        <button class="primary" onclick="sendChat()">Send</button>
+      </div>
+
+      <div class="card">
+        <h3>Post a Requirement in Chat</h3>
+        <div class="row">
+          <input id="req-name" placeholder="Your Name" />
+          <input id="req-email" placeholder="Email" />
+          <input id="req-phone" placeholder="Phone" />
+        </div>
+        <div class="row">
+          <input id="req-product" placeholder="Product Needed" />
+          <input id="req-qty" type="number" placeholder="Quantity" />
+          <input id="req-city" placeholder="City" />
+          <select id="req-cat">
+            <option value="1">Industrial Machinery</option>
+            <option value="2">Electrical &amp; Electronics</option>
+            <option value="3">Building &amp; Construction</option>
+            <option value="4">Packaging &amp; Paper</option>
+            <option value="5">Chemicals &amp; Solvents</option>
+          </select>
+        </div>
+        <button class="primary" onclick="previewRequirement()">Review Summary</button>
+        <div id="req-summary" class="hidden" style="margin-top: 10px;">
+          <p id="req-summary-text"></p>
+          <button class="primary" onclick="confirmRequirement()">Confirm &amp; Submit Requirement</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADMIN CONSOLE -->
+    <section id="section-admin" class="hidden">
+      <h2>Admin Console (Stage 1)</h2>
+
+      <div class="card">
+        <h3>1. AI Keys (BYOK)</h3>
+        <div class="row">
+          <select id="key-provider">
+            <option value="gemini">Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="claude">Claude</option>
+            <option value="openrouter">OpenRouter</option>
+          </select>
+          <input id="key-model" placeholder="Model (e.g. gemini-1.5-flash)" value="gemini-1.5-flash" />
+          <input id="key-value" type="password" placeholder="Paste API Key" />
+          <input id="key-priority" type="number" value="1" style="max-width: 70px;" />
+        </div>
+        <button class="primary" onclick="testAIKey()">Test Key</button>
+        <button class="primary" onclick="saveAIKey()">Save Key</button>
+        <p id="key-status"></p>
+      </div>
+
+      <div class="card">
+        <h3>2. Knowledge Brain</h3>
+        <button class="primary" onclick="syncKnowledge()">Sync Again</button>
+        <p id="kb-status"></p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let currentTicketId = null;
+
+    function showTab(tab) {
+      document.getElementById('section-buyer').classList.toggle('hidden', tab !== 'buyer');
+      document.getElementById('section-admin').classList.toggle('hidden', tab !== 'admin');
+      document.getElementById('tab-buyer').classList.toggle('active', tab === 'buyer');
+      document.getElementById('tab-admin').classList.toggle('active', tab === 'admin');
+    }
+
+    function appendMsg(role, text) {
+      const box = document.getElementById('chat-box');
+      const div = document.createElement('div');
+      div.className = 'msg ' + role;
+      const escaped = text
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      div.innerHTML = escaped
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g, '<em>$1</em>');
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendChat() {
+      const input = document.getElementById('chat-input');
+      const city = document.getElementById('buyer-city').value;
+      const message = input.value.trim();
+      if (!message) return;
+      appendMsg('user', message);
+      input.value = '';
+
+      const res = await fetch('/api/chat/buyer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticketId: currentTicketId, message, city }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        currentTicketId = data.ticketId;
+        appendMsg('ai', data.reply);
+      } else {
+        appendMsg('ai', 'Error: ' + data.error);
+      }
+    }
+
+    function previewRequirement() {
+      const name = document.getElementById('req-name').value;
+      const product = document.getElementById('req-product').value;
+      const qty = document.getElementById('req-qty').value;
+      const city = document.getElementById('req-city').value;
+      document.getElementById('req-summary-text').textContent =
+        `Summary: ${name} needs ${qty} units of ${product} in ${city}. Click Confirm to save.`;
+      document.getElementById('req-summary').classList.remove('hidden');
+    }
+
+    async function confirmRequirement() {
+      const payload = {
+        ticketId: currentTicketId,
+        buyerName: document.getElementById('req-name').value,
+        email: document.getElementById('req-email').value,
+        phone: document.getElementById('req-phone').value,
+        productNeeded: document.getElementById('req-product').value,
+        quantity: Number(document.getElementById('req-qty').value),
+        city: document.getElementById('req-city').value,
+        categoryId: Number(document.getElementById('req-cat').value),
+      };
+      const res = await fetch('/api/requirements/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      appendMsg('ai', data.success ? data.message : 'Error: ' + data.error);
+      document.getElementById('req-summary').classList.add('hidden');
+    }
+
+    async function testAIKey() {
+      const res = await fetch('/api/admin/keys/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: document.getElementById('key-provider').value,
+          modelName: document.getElementById('key-model').value,
+          apiKey: document.getElementById('key-value').value,
+        }),
+      });
+      const data = await res.json();
+      document.getElementById('key-status').textContent = data.valid ? 'Key is valid!' : 'Invalid key: ' + data.error;
+    }
+
+    async function saveAIKey() {
+      const res = await fetch('/api/admin/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: document.getElementById('key-provider').value,
+          modelName: document.getElementById('key-model').value,
+          apiKey: document.getElementById('key-value').value,
+          priorityOrder: Number(document.getElementById('key-priority').value),
+        }),
+      });
+      const data = await res.json();
+      document.getElementById('key-status').textContent = data.success ? 'Saved! Masked: ' + data.masked : 'Error: ' + data.error;
+    }
+
+    async function syncKnowledge() {
+      const res = await fetch('/api/admin/knowledge/sync', { method: 'POST' });
+      const data = await res.json();
+      document.getElementById('kb-status').textContent = data.success ? data.message : 'Error: ' + data.error;
+    }
+  </script>
+</body>
+</html>
