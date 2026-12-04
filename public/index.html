@@ -26,6 +26,7 @@
     <div><strong>IndiaMART AI Assistant</strong> (Stage 1)</div>
     <div class="tabs">
       <button id="tab-buyer" class="active" onclick="showTab('buyer')">Buyer Chat</button>
+      <button id="tab-supplier" onclick="showTab('supplier')">Supplier Portal</button>
       <button id="tab-admin" onclick="showTab('admin')">Admin Console</button>
     </div>
   </header>
@@ -68,6 +69,42 @@
       </div>
     </section>
 
+    <!-- SUPPLIER PORTAL -->
+    <section id="section-supplier" class="hidden">
+      <h2>Supplier Portal &amp; Chat</h2>
+      <div class="row">
+        <input id="sup-id" type="number" value="1" placeholder="Logged-in Supplier ID (e.g. 1)" style="max-width: 220px;" />
+        <input id="sup-chat-input" placeholder="Ask about your pending requirements, how-to guides..." />
+        <button class="primary" onclick="sendSupplierChat()">Send</button>
+      </div>
+      <div id="sup-chat-box" style="height: 220px; overflow-y: auto; border: 1px solid #ddd; padding: 12px; border-radius: 6px; margin-bottom: 12px; background: #fafafa;"></div>
+
+      <div class="card">
+        <h3>Update Your Listing</h3>
+        <div class="row">
+          <select id="sup-field">
+            <option value="products">products</option>
+            <option value="about">about</option>
+            <option value="min_order_quantity">min_order_quantity</option>
+            <option value="website">website</option>
+          </select>
+          <input id="sup-new-val" placeholder="New value" />
+          <button class="primary" onclick="confirmSupplierListing()">Confirm &amp; Save</button>
+        </div>
+        <p id="sup-listing-status"></p>
+      </div>
+
+      <div class="card">
+        <h3>Send Quote for Accepted Requirement</h3>
+        <div class="row">
+          <input id="quote-req-id" type="number" placeholder="Requirement ID" />
+          <input id="quote-amount" type="number" placeholder="Quote Amount (INR)" />
+          <button class="primary" onclick="confirmSupplierQuote()">Confirm &amp; Send Quote</button>
+        </div>
+        <p id="sup-quote-status"></p>
+      </div>
+    </section>
+
     <!-- ADMIN CONSOLE -->
     <section id="section-admin" class="hidden">
       <h2>Admin Console (Stage 1)</h2>
@@ -100,11 +137,14 @@
 
   <script>
     let currentTicketId = null;
+    let currentSupplierTicketId = null;
 
     function showTab(tab) {
       document.getElementById('section-buyer').classList.toggle('hidden', tab !== 'buyer');
+      document.getElementById('section-supplier').classList.toggle('hidden', tab !== 'supplier');
       document.getElementById('section-admin').classList.toggle('hidden', tab !== 'admin');
       document.getElementById('tab-buyer').classList.toggle('active', tab === 'buyer');
+      document.getElementById('tab-supplier').classList.toggle('active', tab === 'supplier');
       document.getElementById('tab-admin').classList.toggle('active', tab === 'admin');
     }
 
@@ -209,6 +249,56 @@
       const res = await fetch('/api/admin/knowledge/sync', { method: 'POST' });
       const data = await res.json();
       document.getElementById('kb-status').textContent = data.success ? data.message : 'Error: ' + data.error;
+    }
+
+    async function sendSupplierChat() {
+      const supplierId = Number(document.getElementById('sup-id').value);
+      const input = document.getElementById('sup-chat-input');
+      const message = input.value.trim();
+      if (!message) return;
+      const box = document.getElementById('sup-chat-box');
+      box.innerHTML += `<div class="msg user">${message}</div>`;
+      input.value = '';
+      const res = await fetch('/api/chat/supplier', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ supplierId, ticketId: currentSupplierTicketId, message }),
+      });
+      const data = await res.json();
+      if (data.success) currentSupplierTicketId = data.ticketId;
+      box.innerHTML += `<div class="msg ai">${data.success ? data.reply : 'Error: ' + data.error}</div>`;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function confirmSupplierListing() {
+      const supplierId = Number(document.getElementById('sup-id').value);
+      const res = await fetch('/api/supplier/listing/confirm', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          loggedInSupplierId: supplierId,
+          targetSupplierId: supplierId,
+          fieldName: document.getElementById('sup-field').value,
+          newValue: document.getElementById('sup-new-val').value,
+        }),
+      });
+      const data = await res.json();
+      document.getElementById('sup-listing-status').textContent = data.success ? data.message : 'Error: ' + data.error;
+    }
+
+    async function confirmSupplierQuote() {
+      const supplierId = Number(document.getElementById('sup-id').value);
+      const res = await fetch('/api/supplier/quote/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          loggedInSupplierId: supplierId,
+          requirementId: Number(document.getElementById('quote-req-id').value),
+          quoteAmount: Number(document.getElementById('quote-amount').value),
+        }),
+      });
+      const data = await res.json();
+      document.getElementById('sup-quote-status').textContent = data.success ? data.message : 'Error: ' + data.error;
     }
   </script>
 </body>

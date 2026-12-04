@@ -6,6 +6,20 @@ const db = require('./db');
 
 const { handleBuyerChat, confirmAndCreateRequirement } = require('./services/buyerChatService');
 const {
+  getSupplierContext,
+  handleSupplierChat,
+  confirmListingUpdate,
+  confirmAndSendQuote,
+} = require('./services/supplierChatService');
+const { processInboundEmail } = require('./services/emailService');
+const {
+  getPendingDrafts,
+  reviewDraft,
+  saveLesson,
+  askQuestionAgain,
+  getAnalytics,
+} = require('./services/adminService');
+const {
   addKnowledgeSource,
   toggleSourceInclusion,
   removeKnowledgeSource,
@@ -210,6 +224,108 @@ app.get('/api/admin/tickets', async (req, res) => {
   try {
     const [rows] = await db.execute('SELECT * FROM tickets ORDER BY ticket_id DESC');
     res.json({ success: true, tickets: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- Supplier Portal & Chat (Module E) ---
+app.get('/api/supplier/:id/context', async (req, res) => {
+  try {
+    const data = await getSupplierContext(db, Number(req.params.id));
+    res.json({ success: true, ...data });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/chat/supplier', async (req, res) => {
+  try {
+    const result = await handleSupplierChat(db, req.body);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/supplier/listing/confirm', async (req, res) => {
+  try {
+    const result = await confirmListingUpdate(db, req.body);
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/supplier/quote/confirm', async (req, res) => {
+  try {
+    const result = await confirmAndSendQuote(db, req.body);
+    res.json(result);
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ success: false, error: err.message });
+  }
+});
+
+// --- Email Assistant (Module F) ---
+app.post('/api/emails/inbound', async (req, res) => {
+  try {
+    const result = await processInboundEmail(db, req.body);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/admin/emails', async (req, res) => {
+  try {
+    const [rows] = await db.execute('SELECT * FROM emails ORDER BY email_id DESC');
+    res.json({ success: true, emails: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- Admin Console: Drafts, Lessons, Analytics (Module H) ---
+app.get('/api/admin/drafts', async (req, res) => {
+  try {
+    const drafts = await getPendingDrafts(db);
+    res.json({ success: true, drafts });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/drafts/:id/review', async (req, res) => {
+  try {
+    const result = await reviewDraft(db, { messageId: Number(req.params.id), ...req.body });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/lessons', async (req, res) => {
+  try {
+    const lessonId = await saveLesson(db, req.body);
+    res.json({ success: true, lessonId });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/admin/lessons/ask-again', async (req, res) => {
+  try {
+    const result = await askQuestionAgain(db, req.body);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/admin/analytics', async (req, res) => {
+  try {
+    const analytics = await getAnalytics(db);
+    res.json({ success: true, ...analytics });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
