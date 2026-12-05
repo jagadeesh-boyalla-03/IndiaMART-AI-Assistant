@@ -8,6 +8,7 @@
  */
 
 const nodemailer = require('nodemailer');
+const gmailApi = require('./gmailApi');
 const ai = require('./aiProviderService');
 const { searchKnowledge } = require('./knowledgeService');
 const { getActiveRulesAndSkills } = require('./rulesSkillsService');
@@ -30,6 +31,7 @@ function mailCredentials() {
 
 function isEmailConfigured() {
   if (process.env.MAIL_TRANSPORT === 'memory') return true;
+  if (process.env.MAIL_TRANSPORT === 'gmail_api') return Boolean(mailCredentials().user && gmailApi.isGmailApiConfigured());
   const { user, pass } = mailCredentials();
   return Boolean(user && pass);
 }
@@ -51,6 +53,14 @@ async function sendRealEmail({ to, subject, text, inReplyTo = null, references =
   }
 
   const { user, pass } = mailCredentials();
+
+  // HTTPS sending for hosts that block SMTP ports (e.g. Render free plan).
+  if (process.env.MAIL_TRANSPORT === 'gmail_api') {
+    if (!user || !gmailApi.isGmailApiConfigured()) {
+      return { sent: false, reason: 'Gmail API not configured (set EMAIL_USER, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN)' };
+    }
+    return gmailApi.sendViaGmailApi({ from: user, to: finalTo, subject: finalSubject, text, headers });
+  }
   if (!user || !pass) {
     return { sent: false, reason: 'Email not configured (set EMAIL_USER and EMAIL_PASS)' };
   }

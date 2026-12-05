@@ -232,3 +232,55 @@ test('sources: short page titles and only the cited knowledge items', () => {
   assert.deepStrictEqual(r.used, [2, 1]);
   assert.deepStrictEqual(extractSourcesUsed('Which city?').used, []);
 });
+
+test('gmail_api transport: refreshes the token and sends a threaded MIME message over HTTPS', async () => {
+  const saved = { ...process.env };
+  const realFetch = global.fetch;
+  const calls = [];
+  Object.assign(process.env, {
+    MAIL_TRANSPORT: 'gmail_api', EMAIL_USER: 'me@gmail.example.com', EMAIL_REDIRECT_TO: '',
+    GMAIL_CLIENT_ID: 'cid', GMAIL_CLIENT_SECRET: 'csecret', GMAIL_REFRESH_TOKEN: 'rtoken',
+  });
+  global.fetch = async (url, opts) => {
+    calls.push({ url: String(url), opts });
+    if (String(url).includes('oauth2.googleapis.com/token')) {
+      return new Response(JSON.stringify({ access_token: 'atoken', expires_in: 3600 }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: 'g1', threadId: 't1' }), { status: 200 });
+  };
+  try {
+    const gmail = require('../src/services/gmailApi');
+    gmail.resetTokenCache();
+    const email = require('../src/services/emailService');
+    const r = await email.sendRealEmail({ to: 'buyer@example.com', subject: 'Re: Refund', text: 'Hello', inReplyTo: '<a@x>', references: '<a@x>' });
+    assert.strictEqual(r.sent, true);
+    assert.strictEqual(calls.length, 2);
+    assert.match(calls[0].opts.body.toString(), /grant_type=refresh_token/);
+    assert.strictEqual(calls[1].opts.headers.Authorization, 'Bearer atoken');
+    const raw = Buffer.from(JSON.parse(calls[1].opts.body).raw, 'base64url').toString();
+    assert.match(raw, /^From: me@gmail\.example\.com/m);
+    assert.match(raw, /^To: buyer@example\.com/m);
+    assert.match(raw, /^Subject: Re: Refund/m);
+    assert.match(raw, /^In-Reply-To: <a@x>/m);
+    assert.match(raw, /^References: <a@x>/m);
+    await email.sendRealEmail({ to: 'b@example.com', subject: 'x', text: 'y' });
+    assert.strictEqual(calls.filter((c) => c.url.includes('/token')).length, 1, 'token is reused until it expires');
+  } finally {
+    global.fetch = realFetch;
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
+});
+
+test('gmail_api transport: missing settings give a clear "not configured" result', async () => {
+  const saved = { ...process.env };
+  Object.assign(process.env, { MAIL_TRANSPORT: 'gmail_api', EMAIL_USER: 'me@gmail.example.com', EMAIL_REDIRECT_TO: '' });
+  delete process.env.GMAIL_REFRESH_TOKEN;
+  try {
+    const r = await require('../src/services/emailService').sendRealEmail({ to: 'b@example.com', subject: 's', text: 't' });
+    assert.strictEqual(r.sent, false);
+    assert.match(r.reason, /Gmail API not configured/);
+  } finally {
+    Object.assign(process.env, saved);
+  }
+});

@@ -81,6 +81,7 @@ All keys and passwords live in environment variables (see `.env.example`). `.env
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_SUPPLIER_PASSWORD` | Test logins created by `db:init` |
 | `EMAIL_USER`, `EMAIL_PASS` | The one connected inbox (Gmail address + App Password) for IMAP and SMTP |
 | `SMTP_HOST`, `SMTP_PORT`, `IMAP_HOST`, `IMAP_PORT`, `EMAIL_POLL_SECONDS` | Mail servers (Gmail defaults) and poll interval |
+| `MAIL_TRANSPORT=gmail_api`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN` | Send through the Gmail API over HTTPS where SMTP ports are blocked (Render free plan). Get the token once with `npm run gmail:token`. Reading the inbox still uses IMAP. |
 | `EMAIL_REDIRECT_TO` | Optional: send every outgoing email to one test inbox (demo mode) |
 | `INBOUND_WEBHOOK_SECRET` | Optional: lets a mail provider POST to `/api/emails/inbound` |
 

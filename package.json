@@ -12,7 +12,8 @@
     "dev": "node --watch src/server.js",
     "test": "node --test --test-concurrency=1 tests/*.test.js",
     "db:init": "node database/init.js",
-    "match": "node scripts/runMatching.js"
+    "match": "node scripts/runMatching.js",
+    "gmail:token": "node scripts/gmailToken.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
