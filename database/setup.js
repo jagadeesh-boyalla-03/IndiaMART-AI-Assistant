@@ -101,8 +101,9 @@ async function matchUnmatchedRequirements(conn, log) {
 
 // Order here is the fallback order: Gemini is the main key, OpenRouter is used if Gemini fails.
 const ENV_KEYS = [
-  { provider: 'gemini', keyVar: 'GEMINI_API_KEY', modelVar: 'GEMINI_MODEL', defaultModel: 'gemini-3.5-flash-lite' },
+  { provider: 'gemini', keyVar: 'GEMINI_API_KEY', modelVar: 'GEMINI_MODEL', defaultModel: 'gemini-3.1-flash-lite' },
   { provider: 'openrouter', keyVar: 'OPENROUTER_API_KEY', modelVar: 'OPENROUTER_MODEL', defaultModel: 'openrouter/free' },
+  { provider: 'groq', keyVar: 'GROQ_API_KEY', modelVar: 'GROQ_MODEL', defaultModel: 'openai/gpt-oss-120b' },
 ];
 
 async function seedEnvAIKeys(conn, log) {
@@ -142,6 +143,17 @@ async function addMissingColumns(conn, dbName) {
   }
 }
 
+// Older databases created ai_keys.provider without 'groq'; widen the ENUM in place.
+async function upgradeProviderEnum(conn, dbName) {
+  const [rows] = await conn.query(
+    "SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'ai_keys' AND COLUMN_NAME = 'provider'",
+    [dbName]
+  );
+  if (rows.length && !String(rows[0].t).includes("'groq'")) {
+    await conn.query("ALTER TABLE ai_keys MODIFY provider ENUM('gemini', 'openrouter', 'groq', 'openai', 'claude') NOT NULL");
+  }
+}
+
 async function initDatabase({ dbName = databaseName(), log = console.log, withAccounts = true } = {}) {
   try {
     const admin = await mysql.createConnection(baseConfig());
@@ -159,6 +171,7 @@ async function initDatabase({ dbName = databaseName(), log = console.log, withAc
     await conn.query(schemaSql);
     await upgradeExcludedPages(conn, dbName);
     await addMissingColumns(conn, dbName);
+    await upgradeProviderEnum(conn, dbName);
     log(`Schema ready (${vector ? 'TiDB VECTOR(64)' : 'JSON'} embeddings).`);
 
     const [[{ count }]] = await conn.query('SELECT COUNT(*) AS count FROM suppliers');
@@ -176,4 +189,4 @@ async function initDatabase({ dbName = databaseName(), log = console.log, withAc
   }
 }
 
-module.exports = { initDatabase, publicBaseUrl, seedEnvAIKeys, SITEMAP_TITLE };
+module.exports = { initDatabase, publicBaseUrl, seedEnvAIKeys, upgradeProviderEnum, SITEMAP_TITLE };

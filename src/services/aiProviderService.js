@@ -1,6 +1,6 @@
 /**
  * Module C: Bring Your Own AI Key (BYOK) & Fallback Service
- * Supports Gemini, OpenRouter, OpenAI, and Claude.
+ * Supports Gemini, OpenRouter, Groq, OpenAI, and Claude.
  * Keys are encrypted with AES-256-GCM and never returned in plaintext.
  */
 
@@ -9,7 +9,14 @@ const crypto = require('crypto');
 // Encryption algorithm used to securely store API keys in MySQL
 const ALGORITHM = 'aes-256-gcm';
 
-const PROVIDERS = ['gemini', 'openrouter', 'openai', 'claude'];
+const PROVIDERS = ['gemini', 'openrouter', 'groq', 'openai', 'claude'];
+
+// OpenAI-compatible chat endpoints.
+const OPENAI_COMPATIBLE_URLS = {
+  openai: 'https://api.openai.com/v1/chat/completions',
+  openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+  groq: 'https://api.groq.com/openai/v1/chat/completions',
+};
 
 // Derives a 32-byte encryption key from APP_SECRET in .env
 function getEncryptionKey() {
@@ -84,11 +91,8 @@ async function invokeProvider(provider, modelName, apiKey, messages, systemPromp
     return { text, tokens, costUsd: tokens * 0.0000005, latencyMs: Date.now() - start };
   }
 
-  if (provider === 'openai' || provider === 'openrouter') {
-    const url =
-      provider === 'openrouter'
-        ? 'https://openrouter.ai/api/v1/chat/completions'
-        : 'https://api.openai.com/v1/chat/completions';
+  if (OPENAI_COMPATIBLE_URLS[provider]) {
+    const url = OPENAI_COMPATIBLE_URLS[provider];
     const res = await fetch(url, {
       method: 'POST',
       signal: AbortSignal.timeout(AI_TIMEOUT_MS),

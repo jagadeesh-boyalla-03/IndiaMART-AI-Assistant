@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS skills (
 -- 10. ai_keys
 CREATE TABLE IF NOT EXISTS ai_keys (
     key_id INT AUTO_INCREMENT PRIMARY KEY,
-    provider ENUM('gemini', 'openrouter', 'openai', 'claude') NOT NULL,
+    provider ENUM('gemini', 'openrouter', 'groq', 'openai', 'claude') NOT NULL,
     model_name VARCHAR(100) NOT NULL,
     encrypted_key TEXT NOT NULL,
     priority_order INT NOT NULL DEFAULT 1,

@@ -365,24 +365,35 @@ test.describe('integration (real database + HTTP API)', { skip: SKIP }, () => {
     assert.strictEqual(r.body.pendingAction.summary.City, 'Hyderabad');
   });
 
-  test('db:init copies env AI keys once, encrypted, Gemini main and OpenRouter fallback', async () => {
+  test('db:init copies env AI keys once, encrypted, Gemini main, then OpenRouter and Groq', async () => {
     const { seedEnvAIKeys } = require('../database/setup');
     const { decryptKey } = require('../src/services/aiProviderService');
     await q('DELETE FROM ai_keys');
     process.env.GEMINI_API_KEY = 'AQ.SECRET-env-gemini-1234';
     process.env.OPENROUTER_API_KEY = 'sk-or-SECRET-env-5678';
+    process.env.GROQ_API_KEY = 'gsk_SECRET-env-9012';
     try {
       await seedEnvAIKeys(pool, () => {});
       await seedEnvAIKeys(pool, () => {}); // second run adds nothing
       const rows = await q('SELECT provider, model_name, encrypted_key, priority_order FROM ai_keys ORDER BY priority_order');
       assert.deepStrictEqual(rows.map((r) => [r.provider, r.model_name, Number(r.priority_order)]),
-        [['gemini', 'gemini-3.5-flash-lite', 1], ['openrouter', 'openrouter/free', 2]]);
+        [['gemini', 'gemini-3.1-flash-lite', 1], ['openrouter', 'openrouter/free', 2], ['groq', 'openai/gpt-oss-120b', 3]]);
       assert.ok(rows.every((r) => !r.encrypted_key.includes('SECRET')));
       assert.strictEqual(decryptKey(rows[0].encrypted_key), 'AQ.SECRET-env-gemini-1234');
     } finally {
       delete process.env.GEMINI_API_KEY;
       delete process.env.OPENROUTER_API_KEY;
+      delete process.env.GROQ_API_KEY;
     }
+  });
+
+  test('db:init widens an old ai_keys.provider column so Groq keys can be saved', async () => {
+    const { upgradeProviderEnum } = require('../database/setup');
+    await q('DELETE FROM ai_keys');
+    await q("ALTER TABLE ai_keys MODIFY provider ENUM('gemini', 'openrouter', 'openai', 'claude') NOT NULL");
+    await upgradeProviderEnum(pool, process.env.DB_NAME);
+    const rows = await q("SELECT COLUMN_TYPE AS t FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ai_keys' AND COLUMN_NAME = 'provider'");
+    assert.match(String(rows[0].t), /'groq'/);
   });
 
   test('public supplier pages and sitemap show no phone or email', async () => {
