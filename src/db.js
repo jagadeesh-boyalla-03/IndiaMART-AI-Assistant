@@ -6,6 +6,9 @@ const pool = mysql.createPool(
     database: databaseName(),
     waitForConnections: true,
     connectionLimit: Number(process.env.DB_POOL_LIMIT || 10),
+    // Cloud databases (TiDB Serverless, Aiven) drop idle connections: keep the sockets alive.
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000,
   })
 );
 
