@@ -57,6 +57,7 @@ test.describe('integration (real database + HTTP API)', { skip: SKIP }, () => {
       SEED_ADMIN_PASSWORD: ADMIN.password,
       SEED_SUPPLIER_PASSWORD: SUPPLIER_PASS,
       MAIL_TRANSPORT: 'memory',
+      EMAIL_REDIRECT_TO: '', // a developer's .env may redirect mail to their own inbox; tests check real recipients
       IMAP_ENABLED: 'false',
       PUBLIC_BASE_URL: 'http://127.0.0.1:1',
     });
