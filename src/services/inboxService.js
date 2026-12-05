@@ -20,7 +20,17 @@ function imapConfigured() {
 }
 
 /** Converts a parsed email (mailparser output) into the processInboundEmail payload. */
-function toInboundPayload(parsed, fallbackId) {
+/** Gmail's IMAP X-GM-THRID is a decimal number; the Gmail API uses the same id written in hex. */
+function gmailThreadIdToHex(value) {
+  if (value === undefined || value === null || value === '') return null;
+  try {
+    return BigInt(String(value)).toString(16);
+  } catch {
+    return null;
+  }
+}
+
+function toInboundPayload(parsed, fallbackId, imapThreadId = null) {
   const refs = Array.isArray(parsed.references)
     ? parsed.references
     : parsed.references
@@ -35,6 +45,7 @@ function toInboundPayload(parsed, fallbackId) {
     recipient: parsed.to && parsed.to.value && parsed.to.value[0] ? parsed.to.value[0].address : '',
     subject: parsed.subject || '(no subject)',
     bodyText: (parsed.text || '').trim(),
+    gmailThreadId: gmailThreadIdToHex(imapThreadId),
   };
 }
 
@@ -61,9 +72,10 @@ async function pollInbox(db, log = console.log) {
       for (const uid of uids || []) {
         result.checked += 1;
         try {
-          const msg = await client.fetchOne(uid, { source: true }, { uid: true });
+          // threadId = Gmail's X-GM-THRID (ignored by servers that are not Gmail)
+          const msg = await client.fetchOne(uid, { source: true, threadId: true }, { uid: true });
           const parsed = await simpleParser(msg.source);
-          const payload = toInboundPayload(parsed, `<uid-${uid}@${user}>`);
+          const payload = toInboundPayload(parsed, `<uid-${uid}@${user}>`, msg.threadId);
           const fromSelf = payload.sender.toLowerCase() === String(user).toLowerCase();
           if (!fromSelf && payload.sender) {
             await processInboundEmail(db, payload);
@@ -102,4 +114,4 @@ function inboxStatus() {
   return { configured: imapConfigured(), polling: Boolean(timer), lastRun };
 }
 
-module.exports = { toInboundPayload, pollInbox, startInboxPolling, inboxStatus, imapConfigured };
+module.exports = { gmailThreadIdToHex, toInboundPayload, pollInbox, startInboxPolling, inboxStatus, imapConfigured };

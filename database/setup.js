@@ -130,6 +130,18 @@ async function upgradeExcludedPages(conn, dbName) {
   await conn.query('ALTER TABLE excluded_pages MODIFY page_hash CHAR(64) NOT NULL, ADD UNIQUE KEY uq_excluded_page_hash (page_hash)');
 }
 
+// Adds columns introduced after a database was first created (safe to run every boot).
+async function addMissingColumns(conn, dbName) {
+  const wanted = [['emails', 'gmail_thread_id', 'VARCHAR(32) NULL AFTER thread_id']];
+  for (const [table, column, definition] of wanted) {
+    const [rows] = await conn.query(
+      'SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME = ?',
+      [dbName, table, column]
+    );
+    if (!rows.length) await conn.query(`ALTER TABLE \`${table}\` ADD COLUMN \`${column}\` ${definition}`);
+  }
+}
+
 async function initDatabase({ dbName = databaseName(), log = console.log, withAccounts = true } = {}) {
   try {
     const admin = await mysql.createConnection(baseConfig());
@@ -146,6 +158,7 @@ async function initDatabase({ dbName = databaseName(), log = console.log, withAc
     if (vector) schemaSql = schemaSql.replace('embedding JSON NULL', 'embedding VECTOR(64) NULL');
     await conn.query(schemaSql);
     await upgradeExcludedPages(conn, dbName);
+    await addMissingColumns(conn, dbName);
     log(`Schema ready (${vector ? 'TiDB VECTOR(64)' : 'JSON'} embeddings).`);
 
     const [[{ count }]] = await conn.query('SELECT COUNT(*) AS count FROM suppliers');

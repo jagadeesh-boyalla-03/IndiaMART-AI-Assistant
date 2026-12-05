@@ -283,6 +283,7 @@ app.post('/api/emails/inbound', (req, res, next) => {
     messageIdHeader: v.requireString(b.messageIdHeader, 'messageIdHeader', { max: 255 }),
     inReplyTo: b.inReplyTo || null,
     threadId: b.threadId || null,
+    gmailThreadId: b.gmailThreadId ? v.requireString(b.gmailThreadId, 'gmailThreadId', { max: 32 }) : null,
     sender: v.requireEmail(b.sender, 'sender'),
     recipient: b.recipient || null,
     subject: v.optionalString(b.subject, 'subject', { max: 255 }),

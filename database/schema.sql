@@ -173,6 +173,7 @@ CREATE TABLE IF NOT EXISTS emails (
     message_id_header VARCHAR(255) NOT NULL UNIQUE,
     in_reply_to VARCHAR(255) NULL,
     thread_id VARCHAR(255) NOT NULL,
+    gmail_thread_id VARCHAR(32) NULL COMMENT 'Gmail conversation id (hex of X-GM-THRID), used by the Gmail API to file replies in the same thread',
     sender VARCHAR(255) NOT NULL,
     recipient VARCHAR(255) NOT NULL,
     subject VARCHAR(255) NOT NULL,

@@ -254,7 +254,7 @@ test.describe('integration (real database + HTTP API)', { skip: SKIP }, () => {
     aiResponder = () => 'SAFE_AUTO_SEND: NO\nDear customer, thank you for your question about refunds.';
     const inbound = await call('/api/emails/inbound', {
       method: 'POST', token: adminToken,
-      body: { messageIdHeader: '<refund-1@example.com>', sender: 'buyer.one@example.com', recipient: 'support@imas.test', subject: 'Refund for my plan', bodyText: 'How do I get a refund?' },
+      body: { messageIdHeader: '<refund-1@example.com>', gmailThreadId: '1a2474497a17e972', sender: 'buyer.one@example.com', recipient: 'support@imas.test', subject: 'Refund for my plan', bodyText: 'How do I get a refund?' },
     });
     assert.strictEqual(inbound.body.status, 'draft_pending', JSON.stringify(inbound.body));
     const drafts = (await call('/api/admin/drafts', { token: adminToken })).body.drafts;
@@ -266,6 +266,7 @@ test.describe('integration (real database + HTTP API)', { skip: SKIP }, () => {
     assert.strictEqual(outbox[0].subject, 'Re: Refund for my plan');
     assert.strictEqual(outbox[0].headers['In-Reply-To'], '<refund-1@example.com>');
     assert.strictEqual(outbox[0].text, 'Edited reply from admin.');
+    assert.strictEqual(outbox[0].gmailThreadId, '1a2474497a17e972', 'Gmail thread id passed on so the reply joins the conversation');
     const again = await call(`/api/admin/drafts/${d.message_id}/review`, { method: 'POST', token: adminToken, body: { action: 'approve' } });
     assert.strictEqual(again.status, 409);
     const saved = await q('SELECT direction FROM emails WHERE ticket_id = ? ORDER BY email_id', [inbound.body.ticketId]);

@@ -36,7 +36,7 @@ function isEmailConfigured() {
   return Boolean(user && pass);
 }
 
-async function sendRealEmail({ to, subject, text, inReplyTo = null, references = null }) {
+async function sendRealEmail({ to, subject, text, inReplyTo = null, references = null, gmailThreadId = null }) {
   // EMAIL_REDIRECT_TO sends every outgoing email to one test inbox (useful for demos).
   const redirect = process.env.EMAIL_REDIRECT_TO;
   const finalTo = redirect || to;
@@ -48,7 +48,7 @@ async function sendRealEmail({ to, subject, text, inReplyTo = null, references =
 
   if (process.env.MAIL_TRANSPORT === 'memory') {
     const messageId = `<mem-${Date.now()}-${Math.random().toString(36).slice(2)}@imas.local>`;
-    memoryOutbox.push({ to: finalTo, subject: finalSubject, text, headers, messageId });
+    memoryOutbox.push({ to: finalTo, subject: finalSubject, text, headers, messageId, gmailThreadId });
     return { sent: true, messageId };
   }
 
@@ -59,7 +59,7 @@ async function sendRealEmail({ to, subject, text, inReplyTo = null, references =
     if (!user || !gmailApi.isGmailApiConfigured()) {
       return { sent: false, reason: 'Gmail API not configured (set EMAIL_USER, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN)' };
     }
-    return gmailApi.sendViaGmailApi({ from: user, to: finalTo, subject: finalSubject, text, headers });
+    return gmailApi.sendViaGmailApi({ from: user, to: finalTo, subject: finalSubject, text, headers, threadId: gmailThreadId });
   }
   if (!user || !pass) {
     return { sent: false, reason: 'Email not configured (set EMAIL_USER and EMAIL_PASS)' };
@@ -97,7 +97,7 @@ function stripAddress(value) {
   return (m ? m[1] : String(value || '')).trim().toLowerCase();
 }
 
-async function processInboundEmail(db, { messageIdHeader, inReplyTo = null, threadId = null, sender, recipient, subject, bodyText }) {
+async function processInboundEmail(db, { messageIdHeader, inReplyTo = null, threadId = null, gmailThreadId = null, sender, recipient, subject, bodyText }) {
   if (!messageIdHeader || !sender) throw new Error('messageIdHeader and sender are required');
   subject = subject || '(no subject)';
   bodyText = bodyText || '';
@@ -131,9 +131,9 @@ async function processInboundEmail(db, { messageIdHeader, inReplyTo = null, thre
   }
 
   const [inRes] = await db.execute(
-    `INSERT INTO emails (ticket_id, message_id_header, in_reply_to, thread_id, sender, recipient, subject, body_text, direction, has_replied)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'inbound', FALSE)`,
-    [ticketId, messageIdHeader, inReplyTo, effectiveThreadId, sender, recipient || ourAddress(), String(subject).slice(0, 255), bodyText]
+    `INSERT INTO emails (ticket_id, message_id_header, in_reply_to, thread_id, gmail_thread_id, sender, recipient, subject, body_text, direction, has_replied)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'inbound', FALSE)`,
+    [ticketId, messageIdHeader, inReplyTo, effectiveThreadId, gmailThreadId, sender, recipient || ourAddress(), String(subject).slice(0, 255), bodyText]
   );
   const inboundEmailId = inRes.insertId;
 
@@ -225,9 +225,16 @@ async function sendEmailReply(db, { inboundEmailId, ticketId, inReplyTo, threadI
     if (claimRes.affectedRows === 0) throw new Error('Reply already sent for this email');
   }
 
+  // Gmail API only files a reply into the conversation in our own mailbox when given Gmail's thread id.
+  let gmailThreadId = null;
+  if (inboundEmailId) {
+    const [g] = await db.execute('SELECT gmail_thread_id FROM emails WHERE email_id = ?', [inboundEmailId]);
+    gmailThreadId = g.length ? g[0].gmail_thread_id : null;
+  }
+
   let mailStatus;
   try {
-    mailStatus = await module.exports.sendRealEmail({ to: recipient, subject, text: bodyText, inReplyTo, references: threadId });
+    mailStatus = await module.exports.sendRealEmail({ to: recipient, subject, text: bodyText, inReplyTo, references: threadId, gmailThreadId });
   } catch (err) {
     mailStatus = { sent: false, reason: err.message };
   }
@@ -241,9 +248,9 @@ async function sendEmailReply(db, { inboundEmailId, ticketId, inReplyTo, threadI
   }
 
   await db.execute(
-    `INSERT INTO emails (ticket_id, message_id_header, in_reply_to, thread_id, sender, recipient, subject, body_text, direction, has_replied)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'outbound', TRUE)`,
-    [ticketId, mailStatus.messageId, inReplyTo, threadId, ourAddress(), recipient, String(subject).slice(0, 255), bodyText]
+    `INSERT INTO emails (ticket_id, message_id_header, in_reply_to, thread_id, gmail_thread_id, sender, recipient, subject, body_text, direction, has_replied)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'outbound', TRUE)`,
+    [ticketId, mailStatus.messageId, inReplyTo, threadId, mailStatus.gmailThreadId || gmailThreadId, ourAddress(), recipient, String(subject).slice(0, 255), bodyText]
   );
 
   if (!draftMessageId) {

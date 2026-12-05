@@ -46,14 +46,15 @@ async function buildRawMessage({ from, to, subject, text, headers }) {
   return { raw: info.message, messageId: info.messageId };
 }
 
-async function sendViaGmailApi({ from, to, subject, text, headers = {} }) {
+async function sendViaGmailApi({ from, to, subject, text, headers = {}, threadId = null }) {
   const { raw, messageId } = await buildRawMessage({ from, to, subject, text, headers });
   const token = await getAccessToken();
   const res = await fetch(SEND_URL, {
     method: 'POST',
     signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ raw: Buffer.from(raw).toString('base64url') }),
+    // threadId files the reply under the original conversation in our own Gmail (headers alone are not enough there).
+    body: JSON.stringify(threadId ? { raw: Buffer.from(raw).toString('base64url'), threadId } : { raw: Buffer.from(raw).toString('base64url') }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

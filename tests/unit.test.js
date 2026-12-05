@@ -284,3 +284,31 @@ test('gmail_api transport: missing settings give a clear "not configured" result
     Object.assign(process.env, saved);
   }
 });
+
+test('Gmail thread id: IMAP X-GM-THRID (decimal) becomes the Gmail API id (hex) and is sent with the reply', async () => {
+  const { gmailThreadIdToHex, toInboundPayload } = require('../src/services/inboxService');
+  assert.strictEqual(gmailThreadIdToHex('1883758403077532018'), '1a2474497a17e972');
+  assert.strictEqual(gmailThreadIdToHex(undefined), null);
+  assert.strictEqual(gmailThreadIdToHex('not-a-number'), null);
+  const p = toInboundPayload({ messageId: '<m1@x>', from: { value: [{ address: 'a@b.example.com' }] }, subject: 'Hi', text: 'Body' }, '<f@x>', '1883758403077532018');
+  assert.strictEqual(p.gmailThreadId, '1a2474497a17e972');
+  const saved = { ...process.env };
+  const realFetch = global.fetch;
+  let sendBody = null;
+  Object.assign(process.env, { MAIL_TRANSPORT: 'gmail_api', EMAIL_USER: 'me@gmail.example.com', EMAIL_REDIRECT_TO: '', GMAIL_CLIENT_ID: 'c', GMAIL_CLIENT_SECRET: 's', GMAIL_REFRESH_TOKEN: 'r' });
+  global.fetch = async (url, opts) => {
+    if (String(url).includes('/token')) return new Response(JSON.stringify({ access_token: 'a', expires_in: 3600 }), { status: 200 });
+    sendBody = JSON.parse(opts.body);
+    return new Response(JSON.stringify({ id: 'g2', threadId: '1a2474497a17e972' }), { status: 200 });
+  };
+  try {
+    require('../src/services/gmailApi').resetTokenCache();
+    const r = await require('../src/services/emailService').sendRealEmail({ to: 'a@b.example.com', subject: 'Re: Hi', text: 'x', inReplyTo: '<m1@x>', references: '<m1@x>', gmailThreadId: '1a2474497a17e972' });
+    assert.strictEqual(sendBody.threadId, '1a2474497a17e972');
+    assert.strictEqual(r.gmailThreadId, '1a2474497a17e972');
+  } finally {
+    global.fetch = realFetch;
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+  }
+});
