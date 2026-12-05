@@ -3,27 +3,66 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IndiaMART AI Assistant - Stage 1</title>
+  <title>IndiaMART AI Assistant</title>
   <style>
-    body { font-family: Arial, sans-serif; margin: 0; background: #f4f6f9; color: #222; }
-    header { background: #1c4e80; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
-    .tabs button { background: rgba(255,255,255,0.2); border: none; color: #fff; padding: 8px 14px; margin-left: 8px; cursor: pointer; border-radius: 4px; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f9; color: #222; }
+    header { background: #1c4e80; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header a { color: #cfe2ff; font-size: 13px; margin-left: 10px; }
+    .tabs button { background: rgba(255,255,255,0.2); border: none; color: #fff; padding: 8px 14px; margin-left: 6px; cursor: pointer; border-radius: 4px; }
     .tabs button.active { background: #fff; color: #1c4e80; font-weight: bold; }
-    main { max-width: 960px; margin: 24px auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-    .hidden { display: none; }
-    #chat-box { height: 340px; overflow-y: auto; border: 1px solid #ddd; padding: 12px; border-radius: 6px; margin-bottom: 12px; background: #fafafa; }
-    .msg { margin: 8px 0; padding: 10px 14px; border-radius: 6px; max-width: 80%; white-space: pre-wrap; line-height: 1.5; }
+    main { max-width: 1100px; margin: 20px auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+    .hidden { display: none !important; }
+    .chat-box { height: min(58vh, 520px); min-height: 280px; overflow-y: auto; border: 1px solid #ddd; padding: 12px; border-radius: 6px; margin-bottom: 12px; background: #fafafa; }
+    .msg { margin: 8px 0; padding: 10px 14px; border-radius: 6px; max-width: 85%; white-space: pre-wrap; line-height: 1.5; }
     .msg.user { background: #1c4e80; color: #fff; margin-left: auto; }
     .msg.ai { background: #e9ecef; color: #222; }
-    .row { display: flex; gap: 8px; margin-bottom: 10px; }
-    input, select, textarea { padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; }
-    button.primary { background: #1c4e80; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
-    .card { border: 1px solid #ddd; padding: 12px; border-radius: 6px; margin-top: 12px; background: #f9fbfd; }
+    .msg.system { background: #e7f6ec; color: #1b5e20; border: 1px solid #b7dfc3; }
+    .msg.error { background: #fdecea; color: #8a1c1c; }
+    .meta { font-size: 12px; color: #555; margin-top: 6px; white-space: normal; }
+    .row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; align-items: center; }
+    input, select, textarea { padding: 8px; border: 1px solid #ccc; border-radius: 4px; flex: 1; min-width: 140px; font: inherit; }
+    input[type=checkbox] { min-width: auto; flex: none; }
+    textarea { min-height: 70px; width: 100%; box-sizing: border-box; }
+    button { cursor: pointer; font: inherit; }
+    button.primary { background: #1c4e80; color: #fff; border: none; padding: 8px 14px; border-radius: 4px; }
+    button.secondary { background: #fff; color: #1c4e80; border: 1px solid #1c4e80; padding: 6px 12px; border-radius: 4px; }
+    button.danger { background: #c0392b; color: #fff; border: none; padding: 8px 14px; border-radius: 4px; }
+    button.good { background: #2e7d32; color: #fff; border: none; padding: 4px 10px; border-radius: 4px; }
+    button.small { padding: 4px 10px; font-size: 13px; }
+    .card { border: 1px solid #ddd; padding: 14px; border-radius: 6px; margin-top: 14px; background: #f9fbfd; }
+    .preview { border: 2px solid #1c4e80; background: #fff; padding: 12px; border-radius: 6px; margin: 8px 0; max-width: 85%; }
+    .preview table td { padding: 3px 10px 3px 0; vertical-align: top; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat { background: #fff; border: 1px solid #ddd; padding: 12px; border-radius: 6px; text-align: center; }
+    .stat strong { font-size: 22px; color: #1c4e80; display: block; }
+    table.data { width: 100%; border-collapse: collapse; font-size: 14px; }
+    table.data th, table.data td { border-bottom: 1px solid #e3e3e3; padding: 6px; text-align: left; vertical-align: top; }
+    table.data th { background: #f0f3f7; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #e3e8ef; }
+    .badge.pending, .badge.needs_human, .badge.open { background: #fff3cd; }
+    .badge.notified { background: #cfe2ff; }
+    .badge.accepted, .badge.answered, .badge.valid, .badge.good, .badge.included { background: #d1e7dd; }
+    .badge.declined, .badge.closed, .badge.invalid, .badge.bad, .badge.excluded { background: #f8d7da; }
+    .subnav button { background: #eef2f7; border: 1px solid #d0d7e2; padding: 6px 12px; border-radius: 4px; margin: 0 4px 6px 0; }
+    .subnav button.active { background: #1c4e80; color: #fff; border-color: #1c4e80; }
+    .status { font-size: 14px; color: #1c4e80; margin: 6px 0; min-height: 1em; }
+    .bar { background: #1c4e80; height: 12px; border-radius: 3px; }
+    .muted { color: #666; font-size: 13px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+    .chip { background: #eef3f9; color: #1c4e80; border: 1px solid #c7d7ea; border-radius: 999px; padding: 6px 12px; font-size: 13px; }
+    .chip:hover { background: #1c4e80; color: #fff; }
+    .hint { background: #f4f8fc; border: 1px dashed #b8cde3; border-radius: 6px; padding: 8px 12px; font-size: 13px; color: #34495e; margin-top: 8px; }
+    .hint code { background: #e6eef7; padding: 1px 5px; border-radius: 3px; }
+    .status.error { color: #b3261e; background: #fdecea; border: 1px solid #f5c2bd; border-radius: 4px; padding: 8px 10px; }
+    @media (max-width: 640px) { main { margin: 0; border-radius: 0; padding: 14px; } .msg, .preview { max-width: 100%; } #buyer-city { max-width: none !important; } }
+    pre.box { white-space: pre-wrap; background: #fff; border: 1px solid #e3e3e3; padding: 8px; border-radius: 4px; margin: 4px 0; font-family: inherit; }
+    @media (max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <header>
-    <div><strong>IndiaMART AI Assistant</strong> (Stage 1)</div>
+    <div><strong>IndiaMART AI Assistant</strong> <a href="/suppliers" target="_blank">Sample website</a></div>
     <div class="tabs">
       <button id="tab-buyer" class="active" onclick="showTab('buyer')">Buyer Chat</button>
       <button id="tab-supplier" onclick="showTab('supplier')">Supplier Portal</button>
@@ -32,274 +71,729 @@
   </header>
 
   <main>
-    <!-- BUYER CHAT -->
+    <!-- ===================== BUYER ===================== -->
     <section id="section-buyer">
-      <h2>Buyer Chat (English / Hindi)</h2>
-      <div id="chat-box"></div>
-      <div class="row">
-        <input id="buyer-city" placeholder="Your city (optional, e.g. Delhi)" style="max-width: 200px;" />
-        <input id="chat-input" placeholder="Ask about products, suppliers, or type in Hindi..." />
-        <button class="primary" onclick="sendChat()">Send</button>
+      <h2>Buyer Chat (English / हिंदी)</h2>
+      <p class="muted">Ask about products and suppliers, or say "I want to post a requirement". Your requirement is saved only after you click Confirm.</p>
+      <div class="chips" aria-label="Example questions">
+        <button class="chip" onclick="askExample(this)">I need CNC lathe machines in Delhi</button>
+        <button class="chip" onclick="askExample(this)">Who sells industrial chemicals in Mumbai?</button>
+        <button class="chip" onclick="askExample(this)">I want to post a requirement</button>
+        <button class="chip" onclick="askExample(this)">How does supplier matching work?</button>
+        <button class="chip" onclick="askExample(this)">मुझे मुंबई में पैकेजिंग सप्लायर चाहिए</button>
       </div>
-
-      <div class="card">
-        <h3>Post a Requirement in Chat</h3>
-        <div class="row">
-          <input id="req-name" placeholder="Your Name" />
-          <input id="req-email" placeholder="Email" />
-          <input id="req-phone" placeholder="Phone" />
-        </div>
-        <div class="row">
-          <input id="req-product" placeholder="Product Needed" />
-          <input id="req-qty" type="number" placeholder="Quantity" />
-          <input id="req-city" placeholder="City" />
-          <select id="req-cat">
-            <option value="1">Industrial Machinery</option>
-            <option value="2">Electrical &amp; Electronics</option>
-            <option value="3">Building &amp; Construction</option>
-            <option value="4">Packaging &amp; Paper</option>
-            <option value="5">Chemicals &amp; Solvents</option>
-          </select>
-        </div>
-        <button class="primary" onclick="previewRequirement()">Review Summary</button>
-        <div id="req-summary" class="hidden" style="margin-top: 10px;">
-          <p id="req-summary-text"></p>
-          <button class="primary" onclick="confirmRequirement()">Confirm &amp; Submit Requirement</button>
-        </div>
+      <div id="chat-box" class="chat-box"></div>
+      <div class="row">
+        <select id="buyer-city" style="max-width: 200px;" aria-label="Your city">
+          <option value="">Your city (optional)</option>
+          <option>Ahmedabad</option><option>Bangalore</option><option>Chennai</option><option>Delhi</option><option>Hyderabad</option>
+          <option>Jaipur</option><option>Kolkata</option><option>Mumbai</option><option>Pune</option>
+        </select>
+        <input id="chat-input" placeholder="Type your message in English or Hindi..." onkeydown="if(event.key==='Enter')sendBuyerChat()" />
+        <button class="primary" onclick="sendBuyerChat()">Send</button>
+        <button class="secondary" onclick="newBuyerChat()">New chat</button>
       </div>
     </section>
 
-    <!-- SUPPLIER PORTAL -->
+    <!-- ===================== SUPPLIER ===================== -->
     <section id="section-supplier" class="hidden">
-      <h2>Supplier Portal &amp; Chat</h2>
-      <div class="row">
-        <input id="sup-id" type="number" value="1" placeholder="Logged-in Supplier ID (e.g. 1)" style="max-width: 220px;" />
-        <input id="sup-chat-input" placeholder="Ask about your pending requirements, how-to guides..." />
-        <button class="primary" onclick="sendSupplierChat()">Send</button>
-      </div>
-      <div id="sup-chat-box" style="height: 220px; overflow-y: auto; border: 1px solid #ddd; padding: 12px; border-radius: 6px; margin-bottom: 12px; background: #fafafa;"></div>
-
-      <div class="card">
-        <h3>Update Your Listing</h3>
+      <h2>Supplier Portal</h2>
+      <div id="sup-login" class="card">
+        <h3>Supplier Login</h3>
         <div class="row">
-          <select id="sup-field">
-            <option value="products">products</option>
-            <option value="about">about</option>
-            <option value="min_order_quantity">min_order_quantity</option>
-            <option value="website">website</option>
-          </select>
-          <input id="sup-new-val" placeholder="New value" />
-          <button class="primary" onclick="confirmSupplierListing()">Confirm &amp; Save</button>
+          <input id="sup-login-email" placeholder="Supplier email" />
+          <input id="sup-login-pass" type="password" placeholder="Password" onkeydown="if(event.key==='Enter')login('supplier')" />
+          <button class="primary" onclick="login('supplier')">Login</button>
         </div>
-        <p id="sup-listing-status"></p>
+        <p id="sup-auth-status" class="status"></p>
+        <div class="hint">Test login: any sample supplier's email, e.g. <code>rajesh@sharmamachinery.example.com</code>. The password is <code>SEED_SUPPLIER_PASSWORD</code> from your <code>.env</code>.</div>
       </div>
 
-      <div class="card">
-        <h3>Send Quote for Accepted Requirement</h3>
-        <div class="row">
-          <input id="quote-req-id" type="number" placeholder="Requirement ID" />
-          <input id="quote-amount" type="number" placeholder="Quote Amount (INR)" />
-          <button class="primary" onclick="confirmSupplierQuote()">Confirm &amp; Send Quote</button>
+      <div id="sup-area" class="hidden">
+        <div class="row"><span id="sup-who"></span><button class="secondary small" onclick="logout('supplier')">Log out</button></div>
+        <div class="card" id="sup-profile"></div>
+
+        <div class="card">
+          <h3>My Requirements</h3>
+          <p class="muted">Before you accept, you see only product, quantity and city. Buyer contact details appear after you accept.</p>
+          <div id="sup-matches"></div>
+          <p id="sup-match-status" class="status"></p>
         </div>
-        <p id="sup-quote-status"></p>
+
+        <div class="card">
+          <h3>Supplier Chat</h3>
+          <p class="muted">Ask how-to questions, ask about your requirements ("How many are pending?", "Why is requirement 5 closed?"), update your listing ("Add Hydraulic Jack to my products"), or send a quote ("Send a quote of 45000 for requirement 21"). Changes and quotes are saved only after you click Confirm.</p>
+          <div id="sup-chat-box" class="chat-box" style="height: 300px;"></div>
+          <div class="row">
+            <input id="sup-chat-input" placeholder="Type your message..." onkeydown="if(event.key==='Enter')sendSupplierChat()" />
+            <button class="primary" onclick="sendSupplierChat()">Send</button>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ADMIN CONSOLE -->
+    <!-- ===================== ADMIN ===================== -->
     <section id="section-admin" class="hidden">
-      <h2>Admin Console (Stage 1)</h2>
-
-      <div class="card">
-        <h3>1. AI Keys (BYOK)</h3>
+      <h2>Admin Console</h2>
+      <div id="adm-login" class="card">
+        <h3>Admin Login</h3>
         <div class="row">
-          <select id="key-provider">
-            <option value="gemini">Gemini</option>
-            <option value="openai">OpenAI</option>
-            <option value="claude">Claude</option>
-            <option value="openrouter">OpenRouter</option>
-          </select>
-          <input id="key-model" placeholder="Model (e.g. gemini-1.5-flash)" value="gemini-1.5-flash" />
-          <input id="key-value" type="password" placeholder="Paste API Key" />
-          <input id="key-priority" type="number" value="1" style="max-width: 70px;" />
+          <input id="adm-login-email" placeholder="Admin email" />
+          <input id="adm-login-pass" type="password" placeholder="Password" onkeydown="if(event.key==='Enter')login('admin')" />
+          <button class="primary" onclick="login('admin')">Login</button>
         </div>
-        <button class="primary" onclick="testAIKey()">Test Key</button>
-        <button class="primary" onclick="saveAIKey()">Save Key</button>
-        <p id="key-status"></p>
+        <p id="adm-auth-status" class="status"></p>
+        <div class="hint">Test login: <code>admin@imas.test</code> (or <code>SEED_ADMIN_EMAIL</code>). The password is <code>SEED_ADMIN_PASSWORD</code> from your <code>.env</code>.</div>
       </div>
 
-      <div class="card">
-        <h3>2. Knowledge Brain</h3>
-        <button class="primary" onclick="syncKnowledge()">Sync Again</button>
-        <p id="kb-status"></p>
+      <div id="adm-area" class="hidden">
+        <div class="row"><span id="adm-who"></span><button class="secondary small" onclick="logout('admin')">Log out</button></div>
+        <div class="subnav" id="adm-subnav">
+          <button data-p="tickets" onclick="showAdmin('tickets')">Tickets</button>
+          <button data-p="drafts" onclick="showAdmin('drafts')">Drafts</button>
+          <button data-p="knowledge" onclick="showAdmin('knowledge')">Knowledge Brain</button>
+          <button data-p="rules" onclick="showAdmin('rules')">Rules &amp; Skills</button>
+          <button data-p="keys" onclick="showAdmin('keys')">AI Keys</button>
+          <button data-p="emails" onclick="showAdmin('emails')">Emails</button>
+          <button data-p="lessons" onclick="showAdmin('lessons')">Lessons</button>
+          <button data-p="analytics" onclick="showAdmin('analytics')">Analytics</button>
+        </div>
+        <p id="adm-status" class="status"></p>
+
+        <div id="ap-tickets" class="admin-panel">
+          <div class="row">
+            <select id="t-status" style="max-width:180px"><option value="">All statuses</option><option>open</option><option>answered</option><option value="needs_human">needs human</option><option>closed</option></select>
+            <select id="t-channel" style="max-width:150px"><option value="">All channels</option><option>chat</option><option>email</option></select>
+            <button class="primary" onclick="loadTickets()">Refresh</button>
+          </div>
+          <div class="grid2">
+            <div id="tickets-list"></div>
+            <div id="ticket-detail" class="muted">Click a ticket to see every message and AI answer. Mark AI answers Good or Bad.</div>
+          </div>
+        </div>
+
+        <div id="ap-drafts" class="admin-panel hidden">
+          <p class="muted">Answers waiting for approval. Edit the text if needed, then Approve &amp; Send, or Reject.</p>
+          <button class="primary" onclick="loadDrafts()">Refresh</button>
+          <div id="drafts-list"></div>
+        </div>
+
+        <div id="ap-knowledge" class="admin-panel hidden">
+          <div class="row">
+            <button class="primary" onclick="syncKnowledge()">Sync again</button>
+            <span class="muted">Re-reads supplier pages from the suppliers table and every included sitemap or web page.</span>
+          </div>
+          <div class="grid2">
+            <div class="card">
+              <h4>Add sitemap or web page</h4>
+              <div class="row"><select id="kb-type" style="max-width:150px"><option value="sitemap">Sitemap</option><option value="webpage">Single page</option></select><input id="kb-title" placeholder="Title" /></div>
+              <div class="row"><input id="kb-url" placeholder="https://example.com/sitemap.xml" /></div>
+              <button class="primary" onclick="addWebSource()">Add &amp; learn</button>
+            </div>
+            <div class="card">
+              <h4>Add custom text</h4>
+              <div class="row"><input id="kb-text-title" placeholder="Title (e.g. Holiday timings)" /></div>
+              <textarea id="kb-text" placeholder="Text the AI should know"></textarea>
+              <button class="primary" onclick="addCustomText()">Add text</button>
+            </div>
+            <div class="card">
+              <h4>Upload document (PDF or Word .docx)</h4>
+              <div class="row"><input id="kb-file-title" placeholder="Title (optional)" /></div>
+              <div class="row"><input id="kb-file" type="file" accept=".pdf,.docx,.txt,.md" /></div>
+              <button class="primary" onclick="uploadDoc()">Upload</button>
+            </div>
+          </div>
+          <h4>Sources</h4>
+          <div id="kb-sources"></div>
+          <div id="kb-detail"></div>
+        </div>
+
+        <div id="ap-rules" class="admin-panel hidden">
+          <div class="grid2">
+            <div class="card">
+              <h4 id="rule-form-title">Add rule</h4>
+              <input type="hidden" id="rule-id" />
+              <div class="row"><input id="rule-name" placeholder="Rule name" /></div>
+              <textarea id="rule-text" placeholder="Rule in plain words, e.g. Never share a supplier's phone number with a buyer."></textarea>
+              <button class="primary" onclick="saveRule()">Save rule</button> <button class="secondary small" onclick="resetRuleForm()">Clear</button>
+            </div>
+            <div class="card">
+              <h4 id="skill-form-title">Add skill</h4>
+              <input type="hidden" id="skill-id" />
+              <div class="row"><input id="skill-name" placeholder="Skill name, e.g. How to add a new product" /></div>
+              <div class="row"><input id="skill-keywords" placeholder="Trigger keywords, comma separated" /></div>
+              <textarea id="skill-steps" placeholder="Step-by-step answer"></textarea>
+              <button class="primary" onclick="saveSkill()">Save skill</button> <button class="secondary small" onclick="resetSkillForm()">Clear</button>
+            </div>
+          </div>
+          <h4>Rules</h4><div id="rules-list"></div>
+          <h4>Skills</h4><div id="skills-list"></div>
+          <div id="versions"></div>
+        </div>
+
+        <div id="ap-keys" class="admin-panel hidden">
+          <div class="card">
+            <h4>Add a key</h4>
+            <div class="row">
+              <select id="key-provider" style="max-width:150px" onchange="suggestModel()">
+                <option value="gemini">Gemini</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="claude">Claude</option>
+              </select>
+              <input id="key-model" placeholder="Model name" />
+              <input id="key-value" type="password" placeholder="Paste API key" autocomplete="off" />
+            </div>
+            <button class="secondary" onclick="testNewKey()">Test key</button>
+            <button class="primary" onclick="saveKey()">Save key</button>
+            <p class="muted">Keys are encrypted (AES-256-GCM) and never shown again after saving. The key at the top is the main one; if it fails, the next key in the list is used.</p>
+          </div>
+          <div id="keys-list"></div>
+        </div>
+
+        <div id="ap-emails" class="admin-panel hidden">
+          <div class="row"><button class="primary" onclick="loadEmails()">Refresh</button><button class="secondary" onclick="pollInbox()">Check inbox now</button><span id="inbox-status" class="muted"></span></div>
+          <div id="emails-list"></div>
+        </div>
+
+        <div id="ap-lessons" class="admin-panel hidden">
+          <div class="card">
+            <h4>Ask this question again</h4>
+            <p class="muted">Mark an answer Bad in Tickets to create a lesson, or add one here. Then compare the old and new answers side by side.</p>
+            <div class="row"><input id="lesson-q" placeholder="Question" /></div>
+            <div class="row"><input id="lesson-bad" placeholder="Old (bad) answer" /></div>
+            <div class="row"><input id="lesson-good" placeholder="Correct answer (only needed to add a lesson here)" /></div>
+            <button class="secondary" onclick="addLesson()">Save as lesson</button>
+            <button class="primary" onclick="askAgain()">Ask this question again</button>
+            <div id="ask-again-result" class="grid2" style="margin-top: 10px;"></div>
+          </div>
+          <div id="lessons-list"></div>
+        </div>
+
+        <div id="ap-analytics" class="admin-panel hidden">
+          <button class="primary" onclick="loadAnalytics()">Refresh</button>
+          <div id="analytics"></div>
+        </div>
       </div>
     </section>
   </main>
 
   <script>
-    let currentTicketId = null;
-    let currentSupplierTicketId = null;
+    const $ = (id) => document.getElementById(id);
+    function esc(v) {
+      return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function fmtDate(d) { if (!d) return ''; const x = new Date(d); return isNaN(x) ? esc(d) : x.toLocaleString(); }
+    function fmtDay(d) { if (!d) return ''; const x = new Date(d); return isNaN(x) ? esc(d) : x.toISOString().slice(0, 10); }
+    function badge(s) { return `<span class="badge ${esc(s)}">${esc(String(s).replace('_', ' '))}</span>`; }
+    function token(role) { return localStorage.getItem('imas_' + role + '_token'); }
 
-    function showTab(tab) {
-      document.getElementById('section-buyer').classList.toggle('hidden', tab !== 'buyer');
-      document.getElementById('section-supplier').classList.toggle('hidden', tab !== 'supplier');
-      document.getElementById('section-admin').classList.toggle('hidden', tab !== 'admin');
-      document.getElementById('tab-buyer').classList.toggle('active', tab === 'buyer');
-      document.getElementById('tab-supplier').classList.toggle('active', tab === 'supplier');
-      document.getElementById('tab-admin').classList.toggle('active', tab === 'admin');
+    async function api(path, { method = 'GET', body = null, role = null, form = null } = {}) {
+      const headers = {};
+      if (role && token(role)) headers.Authorization = 'Bearer ' + token(role);
+      let payload;
+      if (form) payload = form;
+      else if (body !== null) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
+      const res = await fetch(path, { method, headers, body: payload });
+      let data;
+      try { data = await res.json(); } catch { data = { success: false, error: 'Server error (' + res.status + ')' }; }
+      if (res.status === 401 && role) logout(role, true);
+      return data;
     }
 
-    function appendMsg(role, text) {
-      const box = document.getElementById('chat-box');
+    function showTab(tab) {
+      ['buyer', 'supplier', 'admin'].forEach((t) => {
+        $('section-' + t).classList.toggle('hidden', tab !== t);
+        $('tab-' + t).classList.toggle('active', tab === t);
+      });
+      history.replaceState(null, '', '#' + tab);
+      if (tab === 'supplier' && token('supplier')) loadSupplier();
+      if (tab === 'admin' && token('admin')) showAdmin(currentAdminPanel);
+    }
+
+    function appendMsg(boxId, role, text, extraHtml = '') {
+      const box = $(boxId);
       const div = document.createElement('div');
       div.className = 'msg ' + role;
-      const escaped = text
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      div.innerHTML = escaped
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\*(.*?)\*/g, '<em>$1</em>');
+      div.innerHTML = esc(text).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') + extraHtml;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+      return div;
+    }
+
+    function previewCard(boxId, action, onConfirm, onCancel) {
+      const box = $(boxId);
+      const div = document.createElement('div');
+      div.className = 'preview';
+      const title = { requirement: 'Requirement summary', listing_update: 'Listing change preview', quote: 'Quote preview' }[action.type] || 'Please confirm';
+      const rows = Object.entries(action.summary).map(([k, v]) => `<tr><td><strong>${esc(k)}</strong></td><td>${esc(v)}</td></tr>`).join('');
+      div.innerHTML = `<strong>${esc(title)}</strong><table>${rows}</table><p class="muted">Nothing is saved until you click Confirm.</p>`;
+      const ok = document.createElement('button'); ok.className = 'primary'; ok.textContent = 'Confirm';
+      const no = document.createElement('button'); no.className = 'secondary'; no.textContent = 'Cancel'; no.style.marginLeft = '6px';
+      ok.onclick = async () => { ok.disabled = no.disabled = true; await onConfirm(); };
+      no.onclick = async () => { ok.disabled = no.disabled = true; await onCancel(); };
+      div.appendChild(ok); div.appendChild(no);
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
     }
 
-    async function sendChat() {
-      const input = document.getElementById('chat-input');
-      const city = document.getElementById('buyer-city').value;
+    // ------------------------------------------------------------------ auth
+    function askExample(btn) {
+      $('chat-input').value = btn.textContent;
+      sendBuyerChat();
+    }
+
+    async function login(role) {
+      const email = $(role === 'admin' ? 'adm-login-email' : 'sup-login-email').value.trim();
+      const password = $(role === 'admin' ? 'adm-login-pass' : 'sup-login-pass').value;
+      const statusEl = $(role === 'admin' ? 'adm-auth-status' : 'sup-auth-status');
+      const showError = (text) => { statusEl.textContent = text; statusEl.classList.add('error'); };
+      statusEl.classList.remove('error');
+      if (!email || !password) { showError('Please enter both your email and your password.'); return; }
+      statusEl.textContent = 'Logging in...';
+      let data;
+      try { data = await api('/api/auth/login', { method: 'POST', body: { email, password } }); }
+      catch { showError('Cannot reach the server. Check that "npm start" is running.'); return; }
+      if (!data.success) {
+        const msg = String(data.error || '');
+        if (/invalid|incorrect|wrong|not found|credentials/i.test(msg)) showError('Wrong email or password. Check the test login below and try again.');
+        else if (/too many/i.test(msg)) showError('Too many login attempts. Please wait a few minutes and try again.');
+        else showError('Login failed: ' + msg);
+        return;
+      }
+      if (data.user.role !== role) { showError(`This is a ${data.user.role} account. Use the ${data.user.role} login.`); return; }
+      localStorage.setItem('imas_' + role + '_token', data.token);
+      localStorage.setItem('imas_' + role + '_email', data.user.email);
+      statusEl.textContent = '';
+      refreshAuthUi();
+      if (role === 'supplier') loadSupplier(); else showAdmin('tickets');
+    }
+
+    function logout(role, expired = false) {
+      localStorage.removeItem('imas_' + role + '_token');
+      localStorage.removeItem('imas_' + role + '_email');
+      refreshAuthUi();
+      if (expired) $(role === 'admin' ? 'adm-auth-status' : 'sup-auth-status').textContent = 'Session expired. Please log in again.';
+    }
+
+    function refreshAuthUi() {
+      const s = !!token('supplier'), a = !!token('admin');
+      $('sup-login').classList.toggle('hidden', s); $('sup-area').classList.toggle('hidden', !s);
+      $('adm-login').classList.toggle('hidden', a); $('adm-area').classList.toggle('hidden', !a);
+      $('sup-who').textContent = s ? 'Logged in as ' + localStorage.getItem('imas_supplier_email') : '';
+      $('adm-who').textContent = a ? 'Logged in as admin ' + localStorage.getItem('imas_admin_email') : '';
+    }
+
+    // ------------------------------------------------------------------ buyer chat
+    let buyerTicketId = null;
+
+    function newBuyerChat() {
+      buyerTicketId = null;
+      $('chat-box').innerHTML = '';
+      appendMsg('chat-box', 'ai', 'Namaste! I am the IndiaMART assistant. Ask me about products and suppliers, or say "I want to post a requirement".');
+    }
+
+    async function sendBuyerChat() {
+      const input = $('chat-input');
       const message = input.value.trim();
       if (!message) return;
-      appendMsg('user', message);
+      appendMsg('chat-box', 'user', message);
       input.value = '';
-
-      const res = await fetch('/api/chat/buyer', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ticketId: currentTicketId, message, city }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        currentTicketId = data.ticketId;
-        appendMsg('ai', data.reply);
-      } else {
-        appendMsg('ai', 'Error: ' + data.error);
+      const data = await api('/api/chat/buyer', { method: 'POST', body: { ticketId: buyerTicketId, message, city: $('buyer-city').value } });
+      if (!data.success) { appendMsg('chat-box', 'error', 'Error: ' + data.error); return; }
+      buyerTicketId = data.ticketId;
+      let extra = '';
+      if (data.suppliers && data.suppliers.length) {
+        extra += '<div class="meta"><strong>Suppliers from our database:</strong><br>' + data.suppliers.map((s) =>
+          `• ${esc(s.company)} (${esc(s.city)}, ${esc(s.plan_name)}) · MOQ ${esc(s.min_order_quantity)}`).join('<br>') + '</div>';
+      }
+      if (data.sources && data.sources.length) {
+        extra += '<div class="meta"><strong>Sources:</strong> ' + data.sources.map((s) => {
+          const name = s.url && /^https?:\/\//i.test(s.url) ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.source)}</a>` : esc(s.source);
+          return `${name} (updated ${fmtDay(s.updated_at)})`;
+        }).join('; ') + '</div>';
+      }
+      appendMsg('chat-box', 'ai', data.reply, extra);
+      if (data.pendingAction) {
+        const actionId = data.pendingAction.actionId;
+        previewCard('chat-box', data.pendingAction, async () => {
+          const r = await api('/api/chat/buyer/confirm', { method: 'POST', body: { actionId, ticketId: buyerTicketId } });
+          appendMsg('chat-box', r.success ? 'system' : 'error', r.success ? `${r.message} Your requirement number is #${r.requirementId}.` : 'Error: ' + r.error);
+        }, async () => {
+          await api('/api/chat/buyer/cancel', { method: 'POST', body: { actionId, ticketId: buyerTicketId } });
+          appendMsg('chat-box', 'system', 'Cancelled. Nothing was saved. Tell me what to change.');
+        });
       }
     }
 
-    function previewRequirement() {
-      const name = document.getElementById('req-name').value;
-      const product = document.getElementById('req-product').value;
-      const qty = document.getElementById('req-qty').value;
-      const city = document.getElementById('req-city').value;
-      document.getElementById('req-summary-text').textContent =
-        `Summary: ${name} needs ${qty} units of ${product} in ${city}. Click Confirm to save.`;
-      document.getElementById('req-summary').classList.remove('hidden');
+    // ------------------------------------------------------------------ supplier portal
+    let supplierTicketId = null;
+
+    async function loadSupplier() {
+      const data = await api('/api/supplier/context', { role: 'supplier' });
+      if (!data.success) { $('sup-profile').textContent = 'Error: ' + data.error; return; }
+      const s = data.supplier;
+      $('sup-profile').innerHTML = `<h3>${esc(s.company)}</h3>
+        <p>${esc(s.first_name)} ${esc(s.last_name)} · ${esc(s.city)} · ${esc(s.category_name)} · ${esc(s.plan_name)}</p>
+        <p><strong>Products:</strong> ${esc(s.products)}<br><strong>MOQ:</strong> ${esc(s.min_order_quantity)}<br><strong>Website:</strong> ${esc(s.website)}<br><strong>About:</strong> ${esc(s.about)}</p>`;
+      const rows = data.matches.map((m) => {
+        const canRespond = m.match_status === 'pending' || m.match_status === 'notified';
+        const contact = m.match_status === 'accepted' ? `${esc(m.buyer_name)}<br>${esc(m.email)}<br>${esc(m.phone)}` : '<span class="muted">Hidden until you accept</span>';
+        return `<tr><td>#${m.requirement_id}</td><td>${esc(m.product_needed)}</td><td>${esc(m.quantity)}</td><td>${esc(m.city)}</td><td>${badge(m.match_status)}</td>
+          <td>${contact}</td><td>${m.quote_amount ? '₹' + esc(m.quote_amount) : ''}</td>
+          <td>${canRespond ? `<button class="good small" onclick="respondMatch(${m.match_id},'accept')">Accept</button> <button class="danger small" onclick="respondMatch(${m.match_id},'decline')">Decline</button>` : ''}</td></tr>`;
+      }).join('');
+      $('sup-matches').innerHTML = data.matches.length
+        ? `<table class="data"><tr><th>Req</th><th>Product</th><th>Qty</th><th>City</th><th>Status</th><th>Buyer</th><th>Quote</th><th></th></tr>${rows}</table>`
+        : '<p class="muted">No requirements matched yet.</p>';
     }
 
-    async function confirmRequirement() {
-      const payload = {
-        ticketId: currentTicketId,
-        buyerName: document.getElementById('req-name').value,
-        email: document.getElementById('req-email').value,
-        phone: document.getElementById('req-phone').value,
-        productNeeded: document.getElementById('req-product').value,
-        quantity: Number(document.getElementById('req-qty').value),
-        city: document.getElementById('req-city').value,
-        categoryId: Number(document.getElementById('req-cat').value),
-      };
-      const res = await fetch('/api/requirements/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      appendMsg('ai', data.success ? data.message : 'Error: ' + data.error);
-      document.getElementById('req-summary').classList.add('hidden');
-    }
-
-    async function testAIKey() {
-      const res = await fetch('/api/admin/keys/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: document.getElementById('key-provider').value,
-          modelName: document.getElementById('key-model').value,
-          apiKey: document.getElementById('key-value').value,
-        }),
-      });
-      const data = await res.json();
-      document.getElementById('key-status').textContent = data.valid ? 'Key is valid!' : 'Invalid key: ' + data.error;
-    }
-
-    async function saveAIKey() {
-      const res = await fetch('/api/admin/keys', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: document.getElementById('key-provider').value,
-          modelName: document.getElementById('key-model').value,
-          apiKey: document.getElementById('key-value').value,
-          priorityOrder: Number(document.getElementById('key-priority').value),
-        }),
-      });
-      const data = await res.json();
-      document.getElementById('key-status').textContent = data.success ? 'Saved! Masked: ' + data.masked : 'Error: ' + data.error;
-    }
-
-    async function syncKnowledge() {
-      const res = await fetch('/api/admin/knowledge/sync', { method: 'POST' });
-      const data = await res.json();
-      document.getElementById('kb-status').textContent = data.success ? data.message : 'Error: ' + data.error;
+    async function respondMatch(matchId, action) {
+      const r = await api(`/api/supplier/matches/${matchId}/respond`, { method: 'POST', body: { action }, role: 'supplier' });
+      $('sup-match-status').textContent = r.success ? `Requirement is now: ${r.match_status}` : 'Error: ' + r.error;
+      loadSupplier();
     }
 
     async function sendSupplierChat() {
-      const supplierId = Number(document.getElementById('sup-id').value);
-      const input = document.getElementById('sup-chat-input');
+      const input = $('sup-chat-input');
       const message = input.value.trim();
       if (!message) return;
-      const box = document.getElementById('sup-chat-box');
-      box.innerHTML += `<div class="msg user">${message}</div>`;
+      appendMsg('sup-chat-box', 'user', message);
       input.value = '';
-      const res = await fetch('/api/chat/supplier', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ supplierId, ticketId: currentSupplierTicketId, message }),
-      });
-      const data = await res.json();
-      if (data.success) currentSupplierTicketId = data.ticketId;
-      box.innerHTML += `<div class="msg ai">${data.success ? data.reply : 'Error: ' + data.error}</div>`;
-      box.scrollTop = box.scrollHeight;
+      const data = await api('/api/chat/supplier', { method: 'POST', body: { ticketId: supplierTicketId, message }, role: 'supplier' });
+      if (!data.success) { appendMsg('sup-chat-box', 'error', 'Error: ' + data.error); return; }
+      supplierTicketId = data.ticketId;
+      appendMsg('sup-chat-box', 'ai', data.reply);
+      if (data.pendingAction) {
+        const actionId = data.pendingAction.actionId;
+        previewCard('sup-chat-box', data.pendingAction, async () => {
+          const r = await api(`/api/supplier/actions/${actionId}/confirm`, { method: 'POST', body: {}, role: 'supplier' });
+          appendMsg('sup-chat-box', r.success ? 'system' : 'error', r.success ? r.message : 'Error: ' + r.error);
+          loadSupplier();
+        }, async () => {
+          const r = await api(`/api/supplier/actions/${actionId}/cancel`, { method: 'POST', body: {}, role: 'supplier' });
+          appendMsg('sup-chat-box', 'system', r.success ? r.message : 'Error: ' + r.error);
+        });
+      }
     }
 
-    async function confirmSupplierListing() {
-      const supplierId = Number(document.getElementById('sup-id').value);
-      const res = await fetch('/api/supplier/listing/confirm', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          loggedInSupplierId: supplierId,
-          targetSupplierId: supplierId,
-          fieldName: document.getElementById('sup-field').value,
-          newValue: document.getElementById('sup-new-val').value,
-        }),
-      });
-      const data = await res.json();
-      document.getElementById('sup-listing-status').textContent = data.success ? data.message : 'Error: ' + data.error;
+    // ------------------------------------------------------------------ admin
+    let currentAdminPanel = 'tickets';
+    function admStatus(text) { $('adm-status').textContent = text || ''; }
+
+    function showAdmin(panel) {
+      currentAdminPanel = panel;
+      document.querySelectorAll('.admin-panel').forEach((p) => p.classList.add('hidden'));
+      $('ap-' + panel).classList.remove('hidden');
+      document.querySelectorAll('#adm-subnav button').forEach((b) => b.classList.toggle('active', b.dataset.p === panel));
+      admStatus('');
+      ({ tickets: loadTickets, drafts: loadDrafts, knowledge: loadKnowledge, rules: loadRules, keys: loadKeys, emails: loadEmails, lessons: loadLessons, analytics: loadAnalytics })[panel]();
     }
 
-    async function confirmSupplierQuote() {
-      const supplierId = Number(document.getElementById('sup-id').value);
-      const res = await fetch('/api/supplier/quote/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          loggedInSupplierId: supplierId,
-          requirementId: Number(document.getElementById('quote-req-id').value),
-          quoteAmount: Number(document.getElementById('quote-amount').value),
-        }),
-      });
-      const data = await res.json();
-      document.getElementById('sup-quote-status').textContent = data.success ? data.message : 'Error: ' + data.error;
+    // Tickets: every ticket and every AI answer, with Good / Bad
+    async function loadTickets() {
+      const q = new URLSearchParams();
+      if ($('t-status').value) q.set('status', $('t-status').value);
+      if ($('t-channel').value) q.set('channel', $('t-channel').value);
+      const data = await api('/api/admin/tickets?' + q, { role: 'admin' });
+      if (!data.success) return admStatus('Error: ' + data.error);
+      ticketStatus = Object.fromEntries(data.tickets.map((t) => [t.ticket_id, t.status]));
+      $('tickets-list').innerHTML = data.tickets.length ? `<table class="data"><tr><th>#</th><th>Channel</th><th>Who</th><th>Status</th><th>First question</th></tr>` +
+        data.tickets.map((t) => `<tr style="cursor:pointer" onclick="openTicket(${t.ticket_id})"><td>${t.ticket_id}</td><td>${esc(t.channel)}</td>
+          <td>${esc(t.user_type)}${t.supplier_company ? '<br><span class="muted">' + esc(t.supplier_company) + '</span>' : ''}${t.requirement_id ? '<br><span class="muted">Req #' + t.requirement_id + '</span>' : ''}</td>
+          <td>${badge(t.status)}</td><td>${esc(t.first_question || '')}<br><span class="muted">${fmtDate(t.created_at)} · ${t.message_count} msgs</span></td></tr>`).join('') + '</table>'
+        : '<p class="muted">No tickets yet.</p>';
     }
+
+    let ticketStatus = {};
+    async function openTicket(id) {
+      const data = await api(`/api/admin/tickets/${id}/messages`, { role: 'admin' });
+      if (!data.success) return admStatus('Error: ' + data.error);
+      const msgs = data.messages.map((m) => {
+        let actions = '';
+        if (m.sender_type === 'ai' && !m.is_draft) {
+          actions = `<div class="meta">${m.feedback !== 'none' ? badge(m.feedback) + ' ' : ''}
+            <button class="good small" onclick="markAnswer(${m.message_id}, 'good', ${id})">Good</button>
+            <button class="danger small" onclick="toggleBad(${m.message_id})">Bad</button></div>
+            <div id="bad-${m.message_id}" class="hidden"><textarea id="bad-text-${m.message_id}" placeholder="Write the right answer"></textarea>
+            <button class="primary small" onclick="markAnswer(${m.message_id}, 'bad', ${id})">Save as lesson</button></div>`;
+        }
+        const draft = m.is_draft ? ' ' + badge('draft ' + m.draft_status) : '';
+        const cls = m.sender_type === 'user' ? 'user' : m.sender_type === 'system' ? 'system' : 'ai';
+        return `<div class="msg ${cls}" style="max-width:100%"><span class="muted" style="color:inherit;opacity:.8">${esc(m.sender_type)}${draft} · ${fmtDate(m.created_at)}</span>\n${esc(m.message_text)}${actions}</div>`;
+      }).join('');
+      $('ticket-detail').innerHTML = `<div class="row"><strong>Ticket #${id}</strong>
+        <select id="ticket-status-sel" style="max-width:160px"><option>open</option><option>answered</option><option value="needs_human">needs human</option><option>closed</option></select>
+        <button class="secondary small" onclick="setTicketStatus(${id})">Set status</button></div>${msgs}`;
+      if (ticketStatus[id]) $('ticket-status-sel').value = ticketStatus[id];
+    }
+
+    function toggleBad(id) { $('bad-' + id).classList.toggle('hidden'); }
+
+    async function markAnswer(messageId, rating, ticketId) {
+      const body = { rating };
+      if (rating === 'bad') body.correctAnswer = $('bad-text-' + messageId).value;
+      const r = await api(`/api/admin/messages/${messageId}/feedback`, { method: 'POST', body, role: 'admin' });
+      if (!r.success) return admStatus('Error: ' + r.error);
+      if (rating === 'bad') {
+        showAdmin('lessons');
+        admStatus(`Lesson #${r.lessonId} saved. Asking the question again...`);
+        $('lesson-q').value = r.question; $('lesson-bad').value = r.badAnswer; $('lesson-good').value = body.correctAnswer;
+        askAgain();
+      } else {
+        admStatus('Marked Good.');
+        openTicket(ticketId);
+      }
+    }
+
+    async function setTicketStatus(id) {
+      const r = await api(`/api/admin/tickets/${id}/status`, { method: 'PATCH', body: { status: $('ticket-status-sel').value }, role: 'admin' });
+      admStatus(r.success ? 'Status updated.' : 'Error: ' + r.error);
+      await loadTickets();
+      openTicket(id);
+    }
+
+    // Drafts
+    async function loadDrafts() {
+      const data = await api('/api/admin/drafts', { role: 'admin' });
+      if (!data.success) return admStatus('Error: ' + data.error);
+      $('drafts-list').innerHTML = data.drafts.length === 0 ? '<p class="muted">No drafts waiting.</p>' : data.drafts.map((d) => `
+        <div class="card">
+          <p><strong>Ticket #${d.ticket_id}</strong> (${esc(d.channel)}, ${esc(d.user_type)}) ${badge(d.ticket_status)}</p>
+          ${d.email_subject ? `<p class="muted">From ${esc(d.email_from)} · Subject: ${esc(d.email_subject)}</p><pre class="box">${esc(d.email_body)}</pre>` : ''}
+          <label class="muted">Draft reply (you can edit it):</label>
+          <textarea id="draft-${d.message_id}">${esc(d.message_text)}</textarea>
+          <button class="primary" onclick="reviewDraft(${d.message_id}, 'approve')">Approve &amp; Send</button>
+          <button class="danger" onclick="reviewDraft(${d.message_id}, 'reject')">Reject</button>
+        </div>`).join('');
+    }
+
+    async function reviewDraft(id, action) {
+      const body = { action };
+      if (action === 'approve') body.editedText = $('draft-' + id).value;
+      const r = await api(`/api/admin/drafts/${id}/review`, { method: 'POST', body, role: 'admin' });
+      admStatus(r.success ? `Draft ${r.status}.` : 'Error: ' + r.error);
+      loadDrafts();
+    }
+
+    // Knowledge Brain
+    async function loadKnowledge() {
+      const data = await api('/api/admin/knowledge', { role: 'admin' });
+      if (!data.success) return admStatus('Error: ' + data.error);
+      $('kb-sources').innerHTML = `<table class="data"><tr><th>Type</th><th>Title / source</th><th>Pieces</th><th>Last updated</th><th>Included</th><th></th></tr>` +
+        data.sources.map((s) => `<tr><td>${esc(s.source_type.replace('_', ' '))}</td>
+          <td>${esc(s.title)}${s.source_url ? '<br><span class="muted">' + esc(s.source_url) + '</span>' : ''}</td>
+          <td>${s.chunk_count}</td><td>${fmtDate(s.content_updated_at || s.last_synced_at)}</td>
+          <td><input type="checkbox" ${s.is_included ? 'checked' : ''} onchange="toggleSource(${s.source_id}, this.checked)"></td>
+          <td><button class="secondary small" onclick="viewSource(${s.source_id}, '${esc(s.source_type)}')">View</button>
+              <button class="danger small" onclick="removeSource(${s.source_id})">Remove</button></td></tr>`).join('') + '</table>';
+    }
+
+    async function viewSource(id, type) {
+      let html = '';
+      if (type === 'sitemap' || type === 'webpage') {
+        const p = await api(`/api/admin/knowledge/${id}/pages`, { role: 'admin' });
+        html += `<h4>Pages</h4><table class="data"><tr><th>Page</th><th>Last updated</th><th>Status</th><th></th></tr>` + (p.pages || []).map((pg) =>
+          `<tr><td>${esc(pg.page_url)}</td><td>${fmtDate(pg.updated_at)}</td><td>${pg.excluded ? badge('excluded') : badge('included')}</td>
+           <td>${pg.excluded ? `<button class="good small" data-url="${esc(pg.page_url)}" onclick="includePage(this.dataset.url, ${id})">Include</button>`
+             : `<button class="danger small" data-url="${esc(pg.page_url)}" onclick="excludePage(this.dataset.url, ${id})">Exclude</button>`}</td></tr>`).join('') + '</table>';
+      }
+      const c = await api(`/api/admin/knowledge/chunks?sourceId=${id}&limit=100`, { role: 'admin' });
+      html += `<h4>Knowledge pieces (source and last-updated date)</h4><table class="data"><tr><th>Source</th><th>Updated</th><th>Text</th></tr>` +
+        (c.chunks || []).map((k) => `<tr><td>${esc(k.source_label)}</td><td>${fmtDate(k.updated_at)}</td><td>${esc(k.preview)}…</td></tr>`).join('') + '</table>';
+      $('kb-detail').innerHTML = `<div class="card">${html}</div>`;
+    }
+
+    async function toggleSource(id, isIncluded) {
+      const r = await api(`/api/admin/knowledge/${id}/toggle`, { method: 'PATCH', body: { isIncluded }, role: 'admin' });
+      admStatus(r.success ? (isIncluded ? 'Source included.' : 'Source excluded.') : 'Error: ' + r.error);
+    }
+    async function removeSource(id) {
+      if (!confirm('Remove this source and everything learned from it?')) return;
+      const r = await api(`/api/admin/knowledge/${id}`, { method: 'DELETE', role: 'admin' });
+      admStatus(r.success ? 'Removed.' : 'Error: ' + r.error); $('kb-detail').innerHTML = ''; loadKnowledge();
+    }
+    async function excludePage(url, sourceId) {
+      const r = await api('/api/admin/knowledge/exclude-page', { method: 'POST', body: { pageUrl: url, sourceId }, role: 'admin' });
+      admStatus(r.success ? 'Page excluded.' : 'Error: ' + r.error); viewSource(sourceId, 'sitemap'); loadKnowledge();
+    }
+    async function includePage(url, sourceId) {
+      const r = await api('/api/admin/knowledge/include-page', { method: 'POST', body: { pageUrl: url }, role: 'admin' });
+      admStatus(r.success ? 'Page included and learned again.' : 'Error: ' + r.error); viewSource(sourceId, 'sitemap'); loadKnowledge();
+    }
+    async function syncKnowledge() {
+      admStatus('Syncing...');
+      const r = await api('/api/admin/knowledge/sync', { method: 'POST', body: {}, role: 'admin' });
+      admStatus(r.success ? r.message + (r.errors && r.errors.length ? ': ' + r.errors.join('; ') : '') : 'Error: ' + r.error);
+      loadKnowledge();
+    }
+    async function addWebSource() {
+      admStatus('Adding and learning...');
+      const r = await api('/api/admin/knowledge', { method: 'POST', role: 'admin', body: { sourceType: $('kb-type').value, title: $('kb-title').value, sourceUrl: $('kb-url').value } });
+      admStatus(r.success ? (r.syncError ? 'Added, but fetching failed: ' + r.syncError : 'Added and learned.') : 'Error: ' + r.error);
+      loadKnowledge();
+    }
+    async function addCustomText() {
+      const r = await api('/api/admin/knowledge', { method: 'POST', role: 'admin', body: { sourceType: 'custom_text', title: $('kb-text-title').value, rawText: $('kb-text').value } });
+      admStatus(r.success ? 'Custom text added.' : 'Error: ' + r.error);
+      if (r.success) { $('kb-text').value = ''; $('kb-text-title').value = ''; }
+      loadKnowledge();
+    }
+    async function uploadDoc() {
+      const f = $('kb-file').files[0];
+      if (!f) return admStatus('Choose a file first.');
+      const form = new FormData(); form.append('file', f); form.append('title', $('kb-file-title').value);
+      admStatus('Uploading...');
+      const r = await api('/api/admin/knowledge/upload', { method: 'POST', form, role: 'admin' });
+      admStatus(r.success ? 'Document learned.' : 'Error: ' + r.error);
+      loadKnowledge();
+    }
+
+    // Rules & Skills
+    let rulesCache = [], skillsCache = [];
+    async function loadRules() {
+      const data = await api('/api/admin/rules-skills', { role: 'admin' });
+      if (!data.success) return admStatus('Error: ' + data.error);
+      rulesCache = data.rules; skillsCache = data.skills;
+      $('rules-list').innerHTML = `<table class="data"><tr><th>On</th><th>Rule</th><th>Version</th><th></th></tr>` + data.rules.map((r) =>
+        `<tr><td><input type="checkbox" ${r.is_active ? 'checked' : ''} onchange="toggleRule(${r.rule_id}, this.checked)"></td>
+         <td><strong>${esc(r.rule_name)}</strong><br>${esc(r.rule_text)}</td><td>v${r.version}</td>
+         <td><button class="secondary small" onclick="editRule(${r.rule_id})">Edit</button> <button class="secondary small" onclick="showVersions('rules', ${r.rule_id})">History</button></td></tr>`).join('') + '</table>';
+      $('skills-list').innerHTML = `<table class="data"><tr><th>On</th><th>Skill</th><th>Version</th><th></th></tr>` + data.skills.map((s) =>
+        `<tr><td><input type="checkbox" ${s.is_active ? 'checked' : ''} onchange="toggleSkill(${s.skill_id}, this.checked)"></td>
+         <td><strong>${esc(s.skill_name)}</strong> <span class="muted">(${esc(s.trigger_keywords)})</span><pre class="box">${esc(s.steps_text)}</pre></td><td>v${s.version}</td>
+         <td><button class="secondary small" onclick="editSkill(${s.skill_id})">Edit</button> <button class="secondary small" onclick="showVersions('skills', ${s.skill_id})">History</button></td></tr>`).join('') + '</table>';
+    }
+    function resetRuleForm() { $('rule-id').value = ''; $('rule-name').value = ''; $('rule-text').value = ''; $('rule-form-title').textContent = 'Add rule'; }
+    function resetSkillForm() { $('skill-id').value = ''; $('skill-name').value = ''; $('skill-keywords').value = ''; $('skill-steps').value = ''; $('skill-form-title').textContent = 'Add skill'; }
+    function editRule(id) { const r = rulesCache.find((x) => x.rule_id === id); $('rule-id').value = id; $('rule-name').value = r.rule_name; $('rule-text').value = r.rule_text; $('rule-form-title').textContent = 'Edit rule #' + id; }
+    function editSkill(id) { const s = skillsCache.find((x) => x.skill_id === id); $('skill-id').value = id; $('skill-name').value = s.skill_name; $('skill-keywords').value = s.trigger_keywords; $('skill-steps').value = s.steps_text; $('skill-form-title').textContent = 'Edit skill #' + id; }
+    async function saveRule() {
+      const id = $('rule-id').value; const body = { ruleName: $('rule-name').value, ruleText: $('rule-text').value };
+      const r = await api(id ? `/api/admin/rules/${id}` : '/api/admin/rules', { method: id ? 'PUT' : 'POST', body, role: 'admin' });
+      admStatus(r.success ? 'Rule saved as a new version.' : 'Error: ' + r.error); if (r.success) resetRuleForm(); loadRules();
+    }
+    async function saveSkill() {
+      const id = $('skill-id').value; const body = { skillName: $('skill-name').value, triggerKeywords: $('skill-keywords').value, stepsText: $('skill-steps').value };
+      const r = await api(id ? `/api/admin/skills/${id}` : '/api/admin/skills', { method: id ? 'PUT' : 'POST', body, role: 'admin' });
+      admStatus(r.success ? 'Skill saved as a new version.' : 'Error: ' + r.error); if (r.success) resetSkillForm(); loadRules();
+    }
+    async function toggleRule(id, isActive) { const r = await api(`/api/admin/rules/${id}/toggle`, { method: 'PATCH', body: { isActive }, role: 'admin' }); admStatus(r.success ? 'Rule turned ' + (isActive ? 'on' : 'off') + ' (new version saved).' : 'Error: ' + r.error); loadRules(); }
+    async function toggleSkill(id, isActive) { const r = await api(`/api/admin/skills/${id}/toggle`, { method: 'PATCH', body: { isActive }, role: 'admin' }); admStatus(r.success ? 'Skill turned ' + (isActive ? 'on' : 'off') + ' (new version saved).' : 'Error: ' + r.error); loadRules(); }
+    async function showVersions(kind, id) {
+      const r = await api(`/api/admin/${kind}/${id}/versions`, { role: 'admin' });
+      if (!r.success) return admStatus('Error: ' + r.error);
+      $('versions').innerHTML = `<div class="card"><h4>Version history: ${kind === 'rules' ? 'rule' : 'skill'} #${id}</h4><table class="data"><tr><th>Version</th><th>Name</th><th>Text</th><th>On</th><th>Saved</th></tr>` +
+        r.versions.map((x) => `<tr><td>v${x.version_number}</td><td>${esc(x.rule_name || x.skill_name)}</td><td><pre class="box">${esc(x.rule_text || x.steps_text)}</pre></td><td>${x.is_active ? 'on' : 'off'}</td><td>${fmtDate(x.created_at)}</td></tr>`).join('') + '</table></div>';
+    }
+
+    // AI keys
+    const MODEL_HINTS = { gemini: 'gemini-2.5-flash', openrouter: 'openrouter/auto', openai: 'gpt-4o-mini', claude: 'claude-haiku-4-5' };
+    function suggestModel() { $('key-model').value = MODEL_HINTS[$('key-provider').value]; }
+    async function loadKeys() {
+      if (!$('key-model').value) suggestModel();
+      const data = await api('/api/admin/keys', { role: 'admin' });
+      if (!data.success) return admStatus('Error: ' + data.error);
+      $('keys-list').innerHTML = data.keys.length ? `<table class="data"><tr><th>Order</th><th>Provider</th><th>Model</th><th>Active</th><th>Last test</th><th></th></tr>` +
+        data.keys.map((k, i) => `<tr><td>${i === 0 ? '<strong>Main</strong>' : 'Fallback ' + i}</td><td>${esc(k.provider)}</td>
+          <td><input id="model-${k.key_id}" value="${esc(k.model_name)}" style="min-width:120px"> <button class="secondary small" onclick="saveModel(${k.key_id})">Save</button></td>
+          <td><input type="checkbox" ${k.is_active ? 'checked' : ''} onchange="keyActive(${k.key_id}, this.checked)"></td>
+          <td>${badge(k.last_tested_status)}</td>
+          <td><button class="secondary small" onclick="testSaved(${k.key_id})">Test key</button>
+              ${i > 0 ? `<button class="primary small" onclick="makeMain(${k.key_id})">Use as main</button> <button class="secondary small" onclick="keyMove(${k.key_id}, 'up')">↑</button>` : ''}
+              ${i < data.keys.length - 1 ? `<button class="secondary small" onclick="keyMove(${k.key_id}, 'down')">↓</button>` : ''}
+              <button class="danger small" onclick="deleteKey(${k.key_id})">Delete</button></td></tr>`).join('') + '</table>'
+        : '<p class="muted">No keys saved yet. The AI needs at least one active key.</p>';
+    }
+    async function testNewKey() {
+      admStatus('Testing...');
+      const r = await api('/api/admin/keys/test', { method: 'POST', role: 'admin', body: { provider: $('key-provider').value, modelName: $('key-model').value, apiKey: $('key-value').value } });
+      admStatus(r.success && r.valid ? `Key works (${r.latencyMs} ms).` : 'Key failed: ' + (r.error || 'unknown error'));
+    }
+    async function saveKey() {
+      const r = await api('/api/admin/keys', { method: 'POST', role: 'admin', body: { provider: $('key-provider').value, modelName: $('key-model').value, apiKey: $('key-value').value } });
+      if (r.success) $('key-value').value = '';
+      admStatus(r.success ? `Saved (${r.masked}). The key will not be shown again.` : 'Error: ' + r.error);
+      loadKeys();
+    }
+    async function testSaved(id) { admStatus('Testing...'); const r = await api(`/api/admin/keys/${id}/test`, { method: 'POST', body: {}, role: 'admin' }); admStatus(r.success && r.valid ? `Key works (${r.latencyMs} ms).` : 'Key failed: ' + (r.error || 'unknown')); loadKeys(); }
+    async function makeMain(id) { const r = await api(`/api/admin/keys/${id}/make-main`, { method: 'POST', body: {}, role: 'admin' }); admStatus(r.success ? 'Main key changed.' : 'Error: ' + r.error); loadKeys(); }
+    async function keyMove(id, direction) { const r = await api(`/api/admin/keys/${id}/move`, { method: 'POST', body: { direction }, role: 'admin' }); if (!r.success) admStatus('Error: ' + r.error); loadKeys(); }
+    async function keyActive(id, isActive) { const r = await api(`/api/admin/keys/${id}`, { method: 'PATCH', body: { isActive }, role: 'admin' }); admStatus(r.success ? 'Updated.' : 'Error: ' + r.error); loadKeys(); }
+    async function saveModel(id) { const r = await api(`/api/admin/keys/${id}`, { method: 'PATCH', body: { modelName: $('model-' + id).value }, role: 'admin' }); admStatus(r.success ? 'Model updated.' : 'Error: ' + r.error); loadKeys(); }
+    async function deleteKey(id) { if (!confirm('Delete this key?')) return; const r = await api(`/api/admin/keys/${id}`, { method: 'DELETE', role: 'admin' }); admStatus(r.success ? 'Deleted.' : 'Error: ' + r.error); loadKeys(); }
+
+    // Emails
+    async function loadEmails() {
+      const data = await api('/api/admin/emails', { role: 'admin' });
+      if (!data.success) return admStatus('Error: ' + data.error);
+      const i = data.inbox;
+      $('inbox-status').textContent = i.configured ? `Inbox connected${i.lastRun ? ', last checked ' + fmtDate(i.lastRun) : ''}.` : 'Inbox not connected (set EMAIL_USER and EMAIL_PASS).';
+      $('emails-list').innerHTML = data.emails.length ? `<table class="data"><tr><th>Dir</th><th>From / To</th><th>Subject</th><th>Ticket</th><th>Replied</th><th>When</th></tr>` +
+        data.emails.map((e) => `<tr><td>${e.direction === 'inbound' ? 'In' : 'Out'}</td><td>${esc(e.sender)}<br>→ ${esc(e.recipient)}</td>
+          <td><details><summary>${esc(e.subject)}</summary><pre class="box">${esc(e.body_text)}</pre><span class="muted">Thread: ${esc(e.thread_id)}</span></details></td>
+          <td>${e.ticket_id ? '#' + e.ticket_id : ''}</td><td>${e.direction === 'inbound' ? (e.has_replied ? 'yes' : 'no') : ''}</td><td>${fmtDate(e.created_at)}</td></tr>`).join('') + '</table>'
+        : '<p class="muted">No emails yet.</p>';
+    }
+    async function pollInbox() {
+      admStatus('Checking inbox...');
+      const r = await api('/api/admin/emails/poll', { method: 'POST', body: {}, role: 'admin' });
+      admStatus(r.success ? (r.skipped ? r.skipped : `Checked ${r.checked} unread, processed ${r.processed}.${r.errors && r.errors.length ? ' Errors: ' + r.errors.join('; ') : ''}`) : 'Error: ' + r.error);
+      loadEmails();
+    }
+
+    // Lessons
+    async function loadLessons() {
+      const data = await api('/api/admin/lessons', { role: 'admin' });
+      if (!data.success) return admStatus('Error: ' + data.error);
+      $('lessons-list').innerHTML = data.lessons.length ? `<h4>Lessons (used first by buyer chat, supplier chat and email)</h4><table class="data"><tr><th>On</th><th>Question</th><th>Bad answer</th><th>Correct answer</th><th></th></tr>` +
+        data.lessons.map((l) => `<tr><td><input type="checkbox" ${l.is_active ? 'checked' : ''} onchange="lessonActive(${l.lesson_id}, this.checked)"></td>
+          <td>${esc(l.question)}</td><td>${esc(l.bad_answer)}</td><td>${esc(l.correct_answer)}</td>
+          <td><button class="secondary small" data-q="${esc(l.question)}" data-b="${esc(l.bad_answer)}" onclick="$('lesson-q').value=this.dataset.q;$('lesson-bad').value=this.dataset.b;askAgain()">Ask again</button></td></tr>`).join('') + '</table>'
+        : '<p class="muted">No lessons yet.</p>';
+    }
+    async function lessonActive(id, isActive) { await api(`/api/admin/lessons/${id}`, { method: 'PATCH', body: { isActive }, role: 'admin' }); loadLessons(); }
+    async function addLesson() {
+      const r = await api('/api/admin/lessons', { method: 'POST', role: 'admin', body: { question: $('lesson-q').value, badAnswer: $('lesson-bad').value, correctAnswer: $('lesson-good').value } });
+      admStatus(r.success ? 'Lesson saved.' : 'Error: ' + r.error); loadLessons();
+    }
+    async function askAgain() {
+      $('ask-again-result').innerHTML = '<p class="muted">Asking again...</p>';
+      const r = await api('/api/admin/lessons/ask-again', { method: 'POST', role: 'admin', body: { question: $('lesson-q').value, oldAnswer: $('lesson-bad').value } });
+      $('ask-again-result').innerHTML = r.success
+        ? `<div class="card"><strong>Old answer</strong><pre class="box">${esc(r.oldAnswer)}</pre></div><div class="card"><strong>New answer</strong><pre class="box">${esc(r.newAnswer)}</pre></div>`
+        : `<p>Error: ${esc(r.error)}</p>`;
+      loadLessons();
+    }
+
+    // Analytics
+    function barTable(rows, valueKey, label, fmt = (x) => x) {
+      if (!rows.length) return '<p class="muted">No data yet.</p>';
+      const max = Math.max(...rows.map((r) => Number(r[valueKey]) || 0), 1e-9);
+      return `<table class="data"><tr><th>Day</th><th>${label}</th><th style="width:45%"></th></tr>` + rows.map((r) =>
+        `<tr><td>${fmtDay(r.day)}</td><td>${esc(fmt(r[valueKey]))}</td><td><div class="bar" style="width:${Math.max(2, (Number(r[valueKey]) / max) * 100)}%"></div></td></tr>`).join('') + '</table>';
+    }
+    async function loadAnalytics() {
+      const d = await api('/api/admin/analytics', { role: 'admin' });
+      if (!d.success) return admStatus('Error: ' + d.error);
+      $('analytics').innerHTML = `
+        <div class="grid" style="margin-top:10px">
+          <div class="stat"><strong>${d.unansweredQuestions}</strong>Questions the AI could not answer</div>
+          <div class="stat"><strong>${d.requirementsCreatedByChat}</strong>Requirements created by chat</div>
+          <div class="stat"><strong>${d.quotesSent}</strong>Quotes sent</div>
+        </div>
+        <div class="grid2">
+          <div class="card"><h4>Tickets per day</h4>${barTable(d.ticketsPerDay, 'count', 'Tickets')}</div>
+          <div class="card"><h4>AI cost per day</h4>${barTable(d.aiCostPerDay, 'total_cost_usd', 'Cost (USD)', (x) => '$' + Number(x).toFixed(4))}</div>
+        </div>
+        <div class="card"><h4>Questions the AI could not answer</h4>${d.unansweredList.length ? `<table class="data"><tr><th>Ticket</th><th>Channel</th><th>Question</th><th>When</th></tr>` +
+          d.unansweredList.map((u) => `<tr><td>#${u.ticket_id}</td><td>${esc(u.channel)} / ${esc(u.user_type)}</td><td>${esc(u.question)}</td><td>${fmtDate(u.created_at)}</td></tr>`).join('') + '</table>' : '<p class="muted">None.</p>'}</div>
+        <div class="card"><h4>AI call log (provider, model, tokens, cost, time)</h4>${d.recentAiCalls.length ? `<table class="data"><tr><th>When</th><th>Provider</th><th>Model</th><th>Tokens</th><th>Cost</th><th>Time</th><th>Status</th></tr>` +
+          d.recentAiCalls.map((c) => `<tr><td>${fmtDate(c.created_at)}</td><td>${esc(c.provider)}</td><td>${esc(c.model_name)}</td><td>${c.tokens_used}</td><td>$${Number(c.cost_usd).toFixed(6)}</td><td>${c.latency_ms} ms</td><td>${esc(c.status)}</td></tr>`).join('') + '</table>' : '<p class="muted">No AI calls yet.</p>'}</div>`;
+    }
+
+    // ------------------------------------------------------------------ start
+    refreshAuthUi();
+    newBuyerChat();
+    const startTab = (location.hash || '#buyer').slice(1);
+    if (['buyer', 'supplier', 'admin'].includes(startTab)) showTab(startTab);
   </script>
 </body>
 </html>

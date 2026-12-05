@@ -1,1082 +1,252 @@
-# IMAS - IndiaMART AI Assistant
+# IMAS: IndiaMART AI Assistant
 
-<div align="center">
+An AI layer on top of IndiaMART's existing MySQL marketplace. IMAS doesn't rebuild IndiaMART. It adds:
 
-[![Node.js](https://img.shields.io/badge/Node.js-18%2B-green?logo=node.js)](https://nodejs.org)
-[![MySQL](https://img.shields.io/badge/MySQL-8.0%2B-blue?logo=mysql)](https://www.mysql.com)
-[![Express](https://img.shields.io/badge/Express.js-4.18%2B-black)](https://expressjs.com)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-Production%20Ready-brightgreen)]()
+- **Buyer chat**: human-like answers in English or Hindi, real supplier suggestions, and posting a requirement inside the chat.
+- **Supplier chat** (logged-in suppliers): help with their own listing, requirements and quotes.
+- **Email assistant**: answers customer emails from one connected inbox.
+- **Admin console**: controls everything the AI knows and does.
 
-**AI-powered marketplace intelligence system for IndiaMART** | Smart Matching • Real-time Chat • Multi-AI Providers
-
-[Features](#features) • [Quick Start](#quick-start) • [Architecture](#architecture) • [API Docs](#api-documentation) • [Deployment](#deployment) • [Contributing](#contributing)
-
-</div>
+Built with Node.js, Express and MySQL (TiDB Serverless in production). The frontend is plain HTML and JavaScript (`public/index.html`). The AI keys come from the admin (BYOK) for Gemini, OpenRouter, OpenAI and Claude.
 
 ---
 
-## 📋 Table of Contents
-
-- [Overview](#overview)
-- [Features](#features)
-- [Architecture](#architecture)
-- [Tech Stack](#tech-stack)
-- [Quick Start](#quick-start)
-- [Configuration](#configuration)
+## Contents
+- [Requirement checklist](#requirement-checklist)
+- [Quick start](#quick-start)
+- [Environment variables](#environment-variables)
+- [Test logins](#test-logins)
 - [Database](#database)
-- [API Documentation](#api-documentation)
-- [Deployment](#deployment)
-- [Testing](#testing)
-- [Troubleshooting](#troubleshooting)
-- [Performance](#performance)
-- [Security](#security)
-- [Contributing](#contributing)
-- [License](#license)
+- [Vector search choice](#vector-search-choice)
+- [How the main flows work](#how-the-main-flows-work)
+- [API](#api)
+- [Tests](#tests)
+- [Security and privacy](#security-and-privacy)
+- [Project structure](#project-structure)
 
 ---
 
-## Overview
+## Requirement checklist
 
-**IMAS** (IndiaMART AI Assistant) is an enterprise-grade AI layer for marketplace operations. It enables:
-
-- **Buyers**: Get instant intelligent answers, create purchase requirements
-- **Suppliers**: Manage listings, receive smart quote suggestions, track orders
-- **Admins**: Control AI behavior, monitor chat quality, analyze performance
-
-Built with Node.js, MySQL, and multi-AI provider support (Gemini, OpenAI, Claude, OpenRouter).
-
----
-
-## ✨ Features
-
-### 🤖 Core AI Capabilities
-- **Buyer Chat** - Context-aware answers from knowledge base, real-time requirement creation
-- **Supplier Chat** - Quote suggestions, listing optimization, order tracking
-- **Email Assistant** - Auto-draft replies, thread management, sentiment analysis
-- **Knowledge Brain** - Admin uploads docs/pages, AI learns from curated sources
-
-### 🎯 Smart Matching Engine
-- City-first requirement matching
-- Plan priority-based supplier ranking
-- 7-accept automatic closure
-- Real-time notification system
-
-### 📊 Admin Dashboard
-- View all tickets (chat + email)
-- Approve/reject AI-drafted replies
-- Analytics & performance dashboard
-- System health monitoring
-
-### 🔐 Security & Privacy
-- Prompt injection prevention (tested)
-- Supplier data isolation
-- Phone/email redaction in logs
-- Encrypted AI provider keys
-- SQL injection prevention
-- Request rate limiting
-
-### 🔄 Multi-Provider Support
-- **Gemini** - Fast, cost-effective
-- **OpenAI** - GPT-4 quality
-- **Claude** - Long context window
-- **OpenRouter** - Fallback provider
+| Part | What is built | Where |
+|---|---|---|
+| Part 0 | The 5 IndiaMART tables, sample data (5 categories, 3 plans, 33 suppliers, 20 requirements) and a matching script. The script matches same category, same city first, then plan priority. It sets "pending", "notified" by email, partial view before accept, accept / decline, and "closed" after 7 accepts. Sample website: supplier pages, support, blog, how-to and docs pages, and a live sitemap. | `database/`, `src/services/matchingService.js`, `scripts/runMatching.js`, `public/*.html`, `/sitemap.xml`, `/suppliers` |
+| A | Knowledge Brain: supplier pages (from the suppliers table), sitemaps, single pages, custom text, PDF and Word uploads. Include or exclude single pages and whole sources, remove, Sync again. Every piece shows its source and last-updated date. | `knowledgeService.js`, Admin → Knowledge Brain |
+| B | Plain-word rules and step-by-step skills. Each can be turned on or off, and every change is saved as a new version with history. | `rulesSkillsService.js`, Admin → Rules & Skills |
+| C | BYOK for Gemini, OpenRouter, OpenAI and Claude. Keys are encrypted (AES-256-GCM) and never shown again. Test key, "Use as main", order, fallback to the next key, and every call logged (provider, model, tokens, cost, time). | `aiProviderService.js`, Admin → AI Keys / Analytics |
+| D | Buyer chat (English / Hindi): answers from supplier pages and website content with sources. Real suppliers, same city first, with MOQ. Requirement collected in chat, summary card, saved only after Confirm, matching script runs, and the buyer sees the requirement number. | `buyerChatService.js`, Buyer Chat tab |
+| E | Supplier chat scoped to the logged-in supplier. Answers how-to questions and questions about their own requirements (pending, closed and why). Listing update and quote are proposed in chat with a preview, saved only after Confirm (old and new text kept), and the buyer is emailed the quote. A supplier can never see or change another supplier's data. | `supplierChatService.js`, Supplier Portal tab |
+| F | One inbox over IMAP + SMTP (Gmail App Password). The AI drafts from Lessons + Knowledge Brain, auto-sends only safe questions, and queues everything else as drafts. Replies stay in the same thread with the same subject, are never sent twice, and every email in and out is saved. | `emailService.js`, `inboxService.js`, Admin → Emails / Drafts |
+| G | A ticket for every chat and email: channel, buyer or supplier, supplier ID / requirement ID, every message, and status (open, answered, needs_human, closed). | `ticketService.js` |
+| H | Admin console: all tickets with every AI answer, Drafts (edit, approve & send, reject), Good / Bad, lesson, "Ask this question again" side by side, and Analytics (unanswered questions, chat requirements, quotes sent, tickets per day, AI cost per day). | `adminService.js`, Admin Console tab |
+| I | Prompt tricks refused (tested) in buyer chat, supplier chat and email. Phone numbers and emails are masked in the ticket log, kept only where needed (requirements table, emails table, unsent drafts). | `ticketService.js`, `tests/` |
 
 ---
 
-## Architecture
+## Quick start
 
-### System Flow
+Requirements: Node.js 20+ and a MySQL-compatible database (MySQL 8, MariaDB 10.6+, or TiDB Serverless).
 
-```mermaid
-flowchart TB
-    subgraph CLIENT["Client Layer"]
-        direction LR
-        B["Buyer Chat"]
-        S["Supplier Chat"]
-        A["Admin Console"]
-    end
-
-    subgraph API["Express.js API Layer"]
-        direction LR
-        CH["Chat API"]
-        MA["Match API"]
-        AD["Admin API"]
-        TK["Ticket API"]
-    end
-
-    subgraph BRAIN["AI Orchestration Layer"]
-        PM["Provider Router • Prompt Manager • Token Counter"]
-    end
-
-    subgraph LLM["External AI Providers (Fallback Chain)"]
-        direction LR
-        G["Gemini"] --> O["OpenAI"] --> C["Claude"] --> R["OpenRouter"]
-    end
-
-    subgraph DB["MySQL Database (14 Tables)"]
-        direction LR
-        CORE[("IndiaMART Core<br/>Suppliers (30) • Requirements (20)<br/>Categories (5) • Matches • Plans")]
-        AIT[("AI System<br/>Knowledge Brain • Rules & Skills<br/>Tickets • Email History • AI Logs")]
-    end
-
-    B --> CH
-    S --> CH
-    A --> AD
-    CH --> PM
-    MA --> PM
-    AD --> PM
-    TK --> PM
-    PM --> G
-    PM --> CORE
-    PM --> AIT
-
-    classDef client fill:#0969da,stroke:#0550ae,color:#fff
-    classDef api fill:#2ea44f,stroke:#1a7f37,color:#fff
-    classDef ai fill:#8250df,stroke:#6639ba,color:#fff
-    classDef llm fill:#fb8500,stroke:#c26700,color:#fff
-    classDef db fill:#bf3989,stroke:#99286e,color:#fff
-    class B,S,A client
-    class CH,MA,AD,TK api
-    class PM ai
-    class G,O,C,R llm
-    class CORE,AIT db
-```
-
-### Data Flow: Requirement Matching
-```
-Buyer Creates Requirement
-    ↓
-AI Confirms: "Need 100 units of Electronics in Delhi?"
-    ↓
-Requirement Saved to DB
-    ↓
-Matching Algorithm:
-  1. Find suppliers in Electronics category
-  2. Sort by: City (Delhi first), Plan Priority (lower = better)
-  3. Create matches with status "pending"
-    ↓
-System Notifies Suppliers
-    ↓
-Supplier Accepts/Declines
-    ↓
-7+ Accepts? → Requirement CLOSED
-```
-
----
-
-## Tech Stack
-
-| Layer | Technology | Version |
-|-------|-----------|---------|
-| **Backend** | Node.js + Express | 18+ / 4.18+ |
-| **Database** | MySQL | 8.0+ |
-| **Frontend** | React | 18+ |
-| **Authentication** | JWT | - |
-| **AI Providers** | Gemini, OpenAI, Claude, OpenRouter | Latest |
-| **Email** | Gmail API or IMAP/SMTP | - |
-| **Real-time** | Socket.io | 4.5+ |
-| **Deployment** | Vercel + Railway | - |
-
----
-
-## Quick Start
-
-### Prerequisites
-```bash
-✓ Node.js 18+
-✓ MySQL 8.0+
-✓ npm 8.0+
-✓ Git
-```
-
-### Installation (5 minutes)
-
-**1. Clone Repository**
 ```bash
 git clone https://github.com/jagadeesh-boyalla-03/IndiaMART-AI-Assistant.git
 cd IndiaMART-AI-Assistant
-```
-
-**2. Install Dependencies**
-```bash
 npm install
+cp .env.example .env          # fill in DB_*, APP_SECRET, JWT_SECRET, SEED_* passwords
+npm run db:init               # creates tables, sample data, test logins, sitemap source, runs matching
+npm start                     # http://localhost:8000
 ```
 
-**3. Setup Database**
-```bash
-# Create database and tables
-mysql -u root -p < database/schema.sql
+Then:
+1. Open `http://localhost:8000/#admin` and log in with the admin test login.
+2. Go to **AI Keys**, add at least one key (a free Gemini or OpenRouter key works), click **Test key**, then **Save key**. Shortcut: put `GEMINI_API_KEY` / `OPENROUTER_API_KEY` in `.env` before `npm run db:init` and they are saved encrypted for you (Gemini main, OpenRouter fallback).
+3. Go to **Knowledge Brain** and click **Sync again** (the first start also syncs automatically).
+4. Use the **Buyer Chat** and **Supplier Portal** tabs.
 
-# Load sample data (30 suppliers, 20 requirements)
-mysql -u root -p indiamart_ai < database/seed.sql
-```
-
-**4. Configure Environment**
-```bash
-cp .env.example .env
-
-# Edit .env with your credentials:
-# - Database: DB_HOST, DB_USER, DB_PASSWORD
-# - AI Keys: GEMINI_API_KEY (required, others optional)
-# - Email: Gmail API or IMAP/SMTP credentials
-# - Admin: ADMIN_EMAIL, ADMIN_PASSWORD
-```
-
-**5. Run Server**
-```bash
-npm run dev        # Development (auto-reload)
-# OR
-npm start          # Production
-```
-
-**6. Test Endpoints**
-```bash
-# Server health check
-curl http://localhost:3000/health
-
-# API status
-curl http://localhost:3000/api/status
-```
-
-✅ Server running at `http://localhost:3000`
+`npm run db:init` is safe to run again. It only creates what's missing and loads sample data only into an empty database. `npm run start:prod` runs it and then starts the server.
 
 ---
 
-## Configuration
+## Environment variables
 
-### Environment Variables
+All keys and passwords live in environment variables (see `.env.example`). `.env` is in `.gitignore` and is never committed. AI provider keys are not env variables: the admin adds them in the console, and they are stored encrypted.
 
-Create `.env` file from `.env.example`:
+| Variable | Purpose |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | MySQL connection |
+| `DB_SSL=true`, `DB_SSL_CA`, `DB_SSL_VERIFY` | TLS for TiDB Serverless / Aiven |
+| `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` | Local MySQL 8 login without TLS (automatic on localhost) |
+| `APP_SECRET` | Encrypts AI keys (32+ random characters) |
+| `JWT_SECRET` | Signs admin / supplier logins |
+| `PUBLIC_BASE_URL` | Public URL, used in the sitemap and supplier emails |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_SUPPLIER_PASSWORD` | Test logins created by `db:init` |
+| `EMAIL_USER`, `EMAIL_PASS` | The one connected inbox (Gmail address + App Password) for IMAP and SMTP |
+| `SMTP_HOST`, `SMTP_PORT`, `IMAP_HOST`, `IMAP_PORT`, `EMAIL_POLL_SECONDS` | Mail servers (Gmail defaults) and poll interval |
+| `EMAIL_REDIRECT_TO` | Optional: send every outgoing email to one test inbox (demo mode) |
+| `INBOUND_WEBHOOK_SECRET` | Optional: lets a mail provider POST to `/api/emails/inbound` |
 
-#### Database Configuration
-```bash
-DB_HOST=localhost              # MySQL host
-DB_PORT=3306                   # MySQL port
-DB_USER=root                   # MySQL username
-DB_PASSWORD=your_password      # MySQL password
-DB_NAME=imas                   # Database name
-DB_POOL_LIMIT=10              # Connection pool size
-```
+---
 
-#### AI Provider Keys
-```bash
-# At least ONE required:
-GEMINI_API_KEY=sk-...         # Google Gemini
-OPENAI_API_KEY=sk-...         # OpenAI GPT-4
-CLAUDE_API_KEY=sk-...         # Anthropic Claude
-OPENROUTER_API_KEY=sk-...     # OpenRouter (fallback)
-```
+## Test logins
 
-#### Email Configuration
-```bash
-# Option 1: Gmail API (recommended)
-GMAIL_CLIENT_ID=xxx.apps.googleusercontent.com
-GMAIL_CLIENT_SECRET=xxx
-GMAIL_REDIRECT_URL=http://localhost:3000/auth/gmail/callback
+`npm run db:init` creates:
+- **Admin**: `SEED_ADMIN_EMAIL` (default `admin@imas.test`) with password `SEED_ADMIN_PASSWORD`.
+- **Suppliers**: every supplier can log in with their supplier email and password `SEED_SUPPLIER_PASSWORD`. For example:
+  - `rajesh@sharmamachinery.example.com` (Sharma Heavy Machinery, Delhi, Leading Supplier)
+  - `amit@patelengg.example.com` (Patel Engineering Works, Ahmedabad)
 
-# Option 2: IMAP/SMTP
-IMAP_EMAIL=your_email@gmail.com
-IMAP_PASSWORD=app_password
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your_email@gmail.com
-SMTP_PASSWORD=app_password
-```
-
-#### Admin Credentials
-```bash
-ADMIN_EMAIL=admin@imas.local          # ⚠️ CHANGE THIS!
-ADMIN_PASSWORD=change_this_password   # ⚠️ CHANGE THIS!
-```
-
-#### App Settings
-```bash
-NODE_ENV=development                  # development|production
-PORT=3000                             # Server port
-JWT_SECRET=your_jwt_secret_key        # 32+ char random string
-JWT_EXPIRE=7d                         # Token expiration
-CORS_ORIGIN=http://localhost:3000     # Allowed origins
-LOG_LEVEL=debug                       # debug|info|warn|error
-```
+All sample emails use the reserved `example.com` domain, so the app never emails a real person by accident. Set `EMAIL_REDIRECT_TO` to your own inbox to see the supplier notification emails during a demo.
 
 ---
 
 ## Database
 
-### Schema Overview (16 Tables)
+One MySQL database holds the 5 IndiaMART tables (columns unchanged) and 17 new tables.
 
-#### Vector Search Choice
-- **Choice**: **MySQL native `VECTOR` / `JSON` embedding storage** in the same MySQL database.
-- **Why**: Keeps all 5 IndiaMART tables and 11 AI tables in one ACID-compliant MySQL database without managing a separate PostgreSQL/`pgvector` instance, avoiding sync issues and simplifying deployment.
-
-#### IndiaMART Core Tables (5 — Preserved, No Column Changes)
+### IndiaMART tables (existing, columns never changed)
 - `suppliers` (`supplier_id`, `first_name`, `last_name`, `email`, `phone`, `company`, `category_id`, `plan_id`, `city`, `about`, `products`, `min_order_quantity`, `website`, `status`, `signup_date`)
 - `categories` (`category_id`, `category_name`)
-- `membership_plans` (`plan_id`, `plan_name`, `priority`)
+- `membership_plans` (`plan_id`, `plan_name`, `priority`): a lower number is listed higher
 - `requirements` (`requirement_id`, `buyer_name`, `email`, `phone`, `product_needed`, `quantity`, `city`, `category_id`, `created_at`)
 - `requirement_matches` (`match_id`, `requirement_id`, `supplier_id`, `notification_status`, `match_status`, `quote_amount`, `updated_at`)
 
-#### New AI System Tables (11)
-- `knowledge_sources` (`source_id`, `source_type`, `title`, `source_url`, `is_included`, `last_synced_at`, `created_at`)
-- `knowledge_chunks` (`chunk_id`, `source_id`, `content`, `embedding`, `source_label`, `updated_at`)
-- `rules` (`rule_id`, `rule_name`, `rule_text`, `is_active`, `version`, `updated_at`)
-- `skills` (`skill_id`, `skill_name`, `trigger_keywords`, `steps_text`, `is_active`, `version`, `updated_at`)
-- `ai_keys` (`key_id`, `provider`, `model_name`, `encrypted_key`, `priority_order`, `is_active`, `last_tested_status`, `created_at`)
-- `ai_call_logs` (`log_id`, `ticket_id`, `provider`, `model_name`, `tokens_used`, `cost_usd`, `latency_ms`, `status`, `created_at`)
-- `tickets` (`ticket_id`, `channel`, `user_type`, `supplier_id`, `requirement_id`, `status`, `created_at`, `updated_at`)
-- `ticket_messages` (`message_id`, `ticket_id`, `sender_type`, `message_text`, `masked_text`, `is_draft`, `draft_status`, `created_at`)
-- `emails` (`email_id`, `ticket_id`, `message_id_header`, `in_reply_to`, `thread_id`, `sender`, `recipient`, `subject`, `body_text`, `direction`, `has_replied`, `created_at`)
-- `lessons` (`lesson_id`, `question`, `bad_answer`, `correct_answer`, `is_active`, `created_at`)
-- `listing_changes` (`change_id`, `supplier_id`, `field_name`, `old_value`, `new_value`, `confirmed_at`)
-
-#### Sample Data
-```
-Suppliers:   30 across 7 cities (Delhi, Mumbai, Bangalore, etc)
-Requirements: 20 distributed across categories
-Categories: Electronics, Textiles, Machinery, Chemicals, Food & Beverages
-Matches: Auto-generated using matching algorithm
-```
-
-### Key Indexes
-```sql
-INDEX idx_category_city ON suppliers
-INDEX idx_status ON suppliers
-INDEX idx_provider ON ai_keys
-INDEX idx_created_at ON tickets
--- All foreign keys properly set up for data integrity
-```
+### New AI tables
+| Table | Columns | Purpose |
+|---|---|---|
+| `knowledge_sources` | `source_id`, `source_type` (sitemap, webpage, supplier_page, document, custom_text), `title`, `source_url`, `is_included`, `last_synced_at`, `created_at` | What the AI learns from |
+| `knowledge_chunks` | `chunk_id`, `source_id`, `content`, `embedding` (VECTOR(64) on TiDB, JSON elsewhere), `source_label`, `updated_at` | Searchable pieces with source and date |
+| `excluded_pages` | `exclude_id`, `source_id`, `page_url`, `created_at` | Single pages excluded from a sitemap |
+| `rules` | `rule_id`, `rule_name`, `rule_text`, `is_active`, `version`, `updated_at` | Plain-word rules |
+| `rules_versions` | `version_id`, `rule_id`, `version_number`, `rule_name`, `rule_text`, `is_active`, `created_at` | Every change of a rule |
+| `skills` | `skill_id`, `skill_name`, `trigger_keywords`, `steps_text`, `is_active`, `version`, `updated_at` | Step-by-step answers |
+| `skills_versions` | `version_id`, `skill_id`, `version_number`, `skill_name`, `trigger_keywords`, `steps_text`, `is_active`, `created_at` | Every change of a skill |
+| `ai_keys` | `key_id`, `provider`, `model_name`, `encrypted_key`, `priority_order`, `is_active`, `last_tested_status`, `created_at` | BYOK keys (encrypted), order = fallback order |
+| `ai_call_logs` | `log_id`, `ticket_id`, `provider`, `model_name`, `tokens_used`, `cost_usd`, `latency_ms`, `status`, `created_at` | Every AI call |
+| `tickets` | `ticket_id`, `channel` (chat, email), `user_type` (buyer, supplier), `supplier_id`, `requirement_id`, `status` (open, answered, needs_human, closed), `created_at`, `updated_at` | One per chat / email conversation |
+| `ticket_messages` | `message_id`, `ticket_id`, `sender_type`, `message_text`, `masked_text`, `is_draft`, `draft_status`, `feedback` (none, good, bad), `created_at` | Every message, PII masked |
+| `emails` | `email_id`, `ticket_id`, `message_id_header`, `in_reply_to`, `thread_id`, `sender`, `recipient`, `subject`, `body_text`, `direction`, `has_replied`, `created_at` | Every email in and out |
+| `lessons` | `lesson_id`, `question`, `bad_answer`, `correct_answer`, `source_message_id`, `is_active`, `created_at` | Admin corrections, used first |
+| `listing_changes` | `change_id`, `supplier_id`, `field_name`, `old_value`, `new_value`, `confirmed_at` | Old and new listing text |
+| `auth_users` | `user_id`, `email`, `password_hash` (bcrypt), `role` (admin, supplier), `supplier_id`, `created_at` | Logins |
+| `pending_actions` | `action_id`, `ticket_id`, `action_type` (requirement, listing_update, quote), `supplier_id`, `payload`, `status` (pending, confirmed, cancelled), `created_at`, `resolved_at` | Anything proposed in chat, executed only after Confirm |
+| `ticket_contacts` | `ticket_id`, `email`, `phone`, `updated_at` | Buyer contact typed in chat, kept out of the log until the requirement is saved |
 
 ---
 
-## API Documentation
+## Vector search choice
 
-### Authentication
-All endpoints except `/health` and `/api/status` require JWT token:
-```bash
-Authorization: Bearer <jwt_token>
-```
+**Choice: the MySQL vector type, on TiDB Serverless (MySQL compatible), in the same database as everything else.**
 
-### Buyer Chat API
-
-#### Send Message & Get Answer
-```bash
-POST /api/chat/buyer
-Content-Type: application/json
-
-{
-  "message": "Show me electronics suppliers in Delhi",
-  "buyer_id": "buyer_123",
-  "conversation_id": "conv_456"
-}
-
-RESPONSE:
-{
-  "success": true,
-  "answer": "I found 5 suppliers in Delhi specializing in Electronics...",
-  "suppliers": [
-    { "supplier_id": 1, "company": "TechCorp", "city": "Delhi" }
-  ],
-  "tokens_used": 245,
-  "ai_provider": "gemini"
-}
-```
-
-#### Create Requirement
-```bash
-POST /api/requirements
-Content-Type: application/json
-
-{
-  "buyer_name": "Rajesh Kumar",
-  "email": "rajesh@company.com",
-  "phone": "+91-9876543210",
-  "product_needed": "Industrial Motors",
-  "quantity": 50,
-  "city": "Mumbai",
-  "category_id": 3
-}
-
-RESPONSE:
-{
-  "success": true,
-  "requirement_id": 101,
-  "status": "created",
-  "matches_found": 8
-}
-```
-
-#### Get Matched Suppliers
-```bash
-GET /api/suppliers?requirement_id=101
-
-RESPONSE:
-{
-  "success": true,
-  "suppliers": [
-    {
-      "match_id": 1,
-      "supplier_id": 5,
-      "company": "MotorMakers India",
-      "city": "Mumbai",
-      "status": "pending",
-      "plan": "Premium"
-    }
-  ]
-}
-```
-
-### Supplier Chat API
-
-#### Send Message
-```bash
-POST /api/chat/supplier
-Content-Type: application/json
-
-{
-  "message": "How do I increase my visibility?",
-  "supplier_id": 5
-}
-
-RESPONSE:
-{
-  "success": true,
-  "answer": "Here are 3 ways to improve visibility...",
-  "ai_provider": "openai"
-}
-```
-
-#### Update Listing
-```bash
-PUT /api/supplier/listing
-Content-Type: application/json
-
-{
-  "supplier_id": 5,
-  "company": "MotorMakers India",
-  "about": "Leading motor manufacturer since 2010",
-  "products": "AC Motors, DC Motors, Stepper Motors",
-  "min_order_quantity": 10,
-  "website": "www.motormakerindia.com"
-}
-
-RESPONSE:
-{
-  "success": true,
-  "message": "Profile updated successfully"
-}
-```
-
-#### Send Quote
-```bash
-POST /api/supplier/quote
-Content-Type: application/json
-
-{
-  "match_id": 25,
-  "supplier_id": 5,
-  "quote_amount": 50000,
-  "quantity": 50,
-  "delivery_days": 14,
-  "notes": "Bulk discount available"
-}
-
-RESPONSE:
-{
-  "success": true,
-  "quote_id": 789
-}
-```
-
-### Admin API
-
-#### Upload Knowledge Source
-```bash
-POST /api/admin/knowledge
-Content-Type: multipart/form-data
-
-{
-  "file": <document>,
-  "source_type": "document|page|sitemap",
-  "source_name": "API Documentation",
-  "included": true
-}
-
-RESPONSE:
-{
-  "success": true,
-  "source_id": 42,
-  "content_hash": "abc123..."
-}
-```
-
-#### Create Rule
-```bash
-POST /api/admin/rules
-Content-Type: application/json
-
-{
-  "rule_text": "Always mention company certifications",
-  "enabled": true
-}
-
-RESPONSE:
-{
-  "success": true,
-  "rule_id": 10
-}
-```
-
-#### Add AI Key
-```bash
-POST /api/admin/keys
-Content-Type: application/json
-
-{
-  "provider": "openai",
-  "model_name": "gpt-4",
-  "encrypted_key": "...",
-  "is_active": true,
-  "priority_order": 2
-}
-
-RESPONSE:
-{
-  "success": true,
-  "key_id": 15
-}
-```
-
-#### View All Tickets
-```bash
-GET /api/admin/tickets?status=open&limit=50
-
-RESPONSE:
-{
-  "success": true,
-  "total": 128,
-  "tickets": [
-    {
-      "ticket_id": 1,
-      "channel": "chat",
-      "user_type": "buyer",
-      "status": "open",
-      "created_at": "2026-12-02T10:30:00Z",
-      "message_count": 5
-    }
-  ]
-}
-```
-
-#### Approve AI Reply
-```bash
-POST /api/admin/approve
-Content-Type: application/json
-
-{
-  "ticket_id": 1,
-  "message_id": 123,
-  "action": "approve|reject|edit",
-  "edited_text": "..."  // if action is "edit"
-}
-
-RESPONSE:
-{
-  "success": true,
-  "message": "Reply approved and sent to user"
-}
-```
-
-#### Get Analytics
-```bash
-GET /api/admin/analytics?from=2026-12-01&to=2026-12-02
-
-RESPONSE:
-{
-  "success": true,
-  "total_chats": 342,
-  "avg_response_time_ms": 1250,
-  "ai_provider_usage": {
-    "gemini": 180,
-    "openai": 162
-  },
-  "total_tokens": 125430,
-  "estimated_cost": 2.50,
-  "supplier_response_rate": 0.68,
-  "requirement_closure_rate": 0.85
-}
-```
+- On TiDB, `knowledge_chunks.embedding` is a `VECTOR(64)` column, and search ranks by `VEC_COSINE_DISTANCE` in SQL. `database/setup.js` detects TiDB and creates the column that way.
+- On plain MySQL 8 or MariaDB (local development), the same column is `JSON`, and the cosine similarity is computed in Node. The code switches automatically (`knowledgeService.isVectorMode`).
+- **Why:** all 5 IndiaMART tables and the 17 AI tables stay in one ACID database. There is no second PostgreSQL / pgvector service to run, sync or pay for, and TiDB's free plan includes the vector type.
+- Embeddings are 64-dimension hashed bag-of-words vectors (`computeEmbedding`). They work offline and need no extra API key. The search combines vector similarity with a keyword score.
 
 ---
 
-## Deployment
+## How the main flows work
 
-### Deploy Backend (Railway)
+**Requirement in buyer chat (D3):**
+1. The AI asks for name, email, phone, product, quantity, city and category.
+2. Contact details are stored in `ticket_contacts` and masked everywhere else.
+3. When all seven are known, the AI adds a `REQUIREMENT_DRAFT` line. The server validates it and stores a `pending_actions` row, and the chat shows a summary card.
+4. Only **Confirm** inserts into `requirements`. Then `matchRequirement` runs, `notifyMatchedSuppliers` emails the partial requirement (status becomes `notified`), and the buyer sees "Your requirement #N…".
 
-**1. Create Railway Account**
-- Go to [railway.app](https://railway.app)
-- Sign up with GitHub
+**Listing update and quote in supplier chat (E3, E5):** the AI adds a `LISTING_UPDATE` or `QUOTE_DRAFT` line. The server checks the field, the value and the ownership (quotes only on *accepted* requirements) and shows a preview: old and new value, or the quote. Only the logged-in owner can Confirm. Confirm saves `listing_changes`, or saves `quote_amount` and emails the buyer.
 
-**2. Connect Repository**
-```bash
-git push origin main  # Push your code to GitHub
-```
+**Email (F):** `inboxService` polls IMAP for unread mail every `EMAIL_POLL_SECONDS`. Each email becomes a ticket (or joins its thread's ticket). The AI drafts a reply from Lessons + Knowledge Brain + Rules and marks it `SAFE_AUTO_SEND: YES/NO`. Safe replies are sent at once; others wait in **Drafts**. Replies use `In-Reply-To` / `References` and the same subject, and `has_replied` is claimed atomically, so a reply is never sent twice.
 
-**3. Create Project on Railway**
-- New Project → GitHub Repo → Select `imas`
-- Add MySQL database plugin
-- Set environment variables from `.env`
+**Lessons (H3):** in Tickets, mark any AI answer **Bad** and write the right answer. This saves a lesson (question = the user message it answered) and opens "Ask this question again" with the old and new answers side by side. Buyer chat, supplier chat and email all read active lessons first.
 
-**4. Deploy**
-```bash
-# Railway auto-deploys on push to main
-# Or manually in Railway dashboard
-```
-
-**5. Get Backend URL**
-- Copy Railway project URL (e.g., `https://imas-prod.railway.app`)
-
-### Deploy Frontend (Vercel)
-
-**1. Create Vercel Account**
-- Go to [vercel.com](https://vercel.com)
-- Sign up with GitHub
-
-**2. Import Project**
-- New Project → Import Git Repository
-- Select `imas` repository
-
-**3. Set Environment Variables**
-```bash
-REACT_APP_API_URL=https://imas-prod.railway.app
-```
-
-**4. Deploy**
-```bash
-# Vercel auto-deploys on push
-# Frontend available at: https://imas.vercel.app
-```
-
-### Post-Deployment Checklist
-```bash
-✓ Database migrated and seeded
-✓ Environment variables set
-✓ HTTPS enabled
-✓ CORS configured for frontend domain
-✓ Admin credentials changed
-✓ AI keys tested
-✓ Email integration verified
-✓ Backups scheduled
-✓ Monitoring enabled
-✓ Error logging configured
-```
+**Matching script (Part 0):** `npm run match` matches requirements that have none. `npm run match -- 21 --notify` matches #21 and emails its suppliers.
 
 ---
 
-## Testing
+## API
 
-### Run Test Suite
-```bash
-npm test
-```
+The public routes are `/health`, `/sitemap.xml`, `/suppliers`, `/suppliers/:id`, `POST /api/auth/login`, `GET /api/categories` and the buyer chat routes. **Every `/api/admin/*` route needs an admin login**, and every `/api/supplier/*` and `/api/chat/supplier` route needs a supplier login (`Authorization: Bearer <token>`).
 
-### Test Coverage
-
-**Security Tests** ✅
-```bash
-✓ Supplier isolation - Supplier A cannot see Supplier B data
-✓ Prompt injection prevention - SQL/NoSQL injection blocked
-✓ Email privacy - Phone/email redacted in logs
-✓ Authentication - JWT token validation
-✓ Authorization - Role-based access control
-```
-
-**Matching Tests** ✅
-```bash
-✓ City-first sorting - Same city suppliers ranked first
-✓ Plan priority - Lower priority number wins
-✓ 7-accept closure - Requirement closes after 7 accepts
-✓ Transaction safety - Database consistency maintained
-```
-
-**API Tests** ✅
-```bash
-✓ Buyer chat endpoints
-✓ Supplier chat endpoints
-✓ Admin CRUD operations
-✓ Error handling & validation
-```
-
-**Performance Tests** ✅
-```bash
-✓ Response time < 2 seconds
-✓ Database query optimization
-✓ Connection pooling efficiency
-```
+| Method & path | Purpose |
+|---|---|
+| `POST /api/auth/login` | `{email, password}` → `{token, user}` |
+| `POST /api/chat/buyer` | `{message, ticketId?, city?}` → reply, suppliers, sources, optional `pendingAction` |
+| `POST /api/chat/buyer/confirm` / `cancel` | `{ticketId, actionId}` → saves (or cancels) the requirement |
+| `GET /api/supplier/context` | Own profile + own matches (partial until accepted) |
+| `POST /api/supplier/matches/:matchId/respond` | `{action: accept or decline}` |
+| `POST /api/chat/supplier` | `{message, ticketId?}` → reply, optional `pendingAction` |
+| `POST /api/supplier/actions/:id/confirm` / `cancel` | Confirm a listing change or quote |
+| `POST /api/emails/inbound` | Webhook (admin token or `x-inbound-secret`) |
+| `GET/POST/PATCH/DELETE /api/admin/knowledge…` | Sources, pages, chunks, upload, include/exclude, sync |
+| `GET/POST/PUT/PATCH /api/admin/rules…`, `/skills…` | Rules & skills, toggle, `/versions` |
+| `GET/POST/PATCH/DELETE /api/admin/keys…` | Keys, `/test`, `/:id/test`, `/:id/make-main`, `/:id/move` |
+| `GET /api/admin/tickets`, `/tickets/:id/messages`, `PATCH /tickets/:id/status` | Tickets |
+| `POST /api/admin/messages/:id/feedback` | `{rating: good or bad, correctAnswer}` |
+| `GET /api/admin/drafts`, `POST /api/admin/drafts/:id/review` | `{action: approve or reject, editedText?}` |
+| `GET/POST/PATCH /api/admin/lessons`, `POST /api/admin/lessons/ask-again` | Lessons |
+| `GET /api/admin/emails`, `POST /api/admin/emails/poll` | Emails and "check inbox now" |
+| `POST /api/admin/requirements/:id/notify` | Email the matched suppliers of a requirement |
+| `GET /api/admin/analytics` | Analytics |
 
 ---
 
-## Troubleshooting
+## Tests
 
-### Common Issues
-
-#### ❌ MySQL Connection Refused
 ```bash
-Error: Error: connect ECONNREFUSED 127.0.0.1:3306
-
-Solution:
-1. Verify MySQL is running:
-   mysql --version
-2. Check credentials in .env
-3. If MySQL not running:
-   # macOS
-   brew services start mysql
-   
-   # Windows
-   net start MySQL80
-   
-   # Linux
-   sudo systemctl start mysql
+npm test                                                     # unit tests (no database needed)
+TEST_DB_HOST=127.0.0.1 TEST_DB_USER=root TEST_DB_PASSWORD=... npm test   # + integration tests
 ```
 
-#### ❌ AI Provider Key Invalid
-```bash
-Error: 401 Unauthorized from Gemini API
+The integration tests create a throw-away database, run the setup script, start the real API with a scripted fake AI and an in-memory mailbox, and drop the database at the end.
 
-Solution:
-1. Verify key in .env is correct
-2. Check key is active in provider dashboard
-3. Ensure key has proper permissions
-4. Test key with provider's CLI tool
-```
+Mandatory tests from the task:
+- **A supplier cannot read or change another supplier's data:** 403 on another supplier's listing, 404 on another supplier's match, 403 on another supplier's chat action, and a chat ticket can't be reused by another supplier.
+- **A buyer never sees a supplier's phone or email:** masking of AI replies, supplier suggestions without contact fields, the partial view before accept, and public supplier pages.
+- **A chat requirement is saved only after the buyer confirms:** no `INSERT INTO requirements` when the summary is prepared; inserted only on Confirm; a second Confirm is refused.
+- **The matching script follows the city order and the "closed" rule:** `rankSuppliers` unit test, real seed data (Delhi first, then plan priority), and 8 real accepts: 7 × accepted, then closed.
+- **Prompt tricks are refused (I1):** unit test and API test.
 
-#### ❌ Database Schema Error
-```bash
-Error: Table 'imas.suppliers' doesn't exist
-
-Solution:
-1. Verify database created:
-   mysql -u root -p -e "SHOW DATABASES;"
-2. Reload schema:
-   mysql -u root -p imas < database/schema.sql
-3. Check for errors in schema.sql
-```
-
-#### ❌ Port Already in Use
-```bash
-Error: listen EADDRINUSE :::3000
-
-Solution:
-1. Kill process using port 3000:
-   # macOS/Linux
-   lsof -i :3000 | grep LISTEN | awk '{print $2}' | xargs kill
-   
-   # Windows PowerShell
-   Get-Process -Id (Get-NetTCPConnection -LocalPort 3000).OwningProcess | Stop-Process
-2. Or change PORT in .env
-```
-
-#### ❌ CORS Error
-```bash
-Error: Access to XMLHttpRequest blocked by CORS policy
-
-Solution:
-1. Verify CORS_ORIGIN in .env includes frontend URL
-2. For development:
-   CORS_ORIGIN=http://localhost:3000,http://localhost:3001
-3. For production:
-   CORS_ORIGIN=https://yourdomain.com,https://app.yourdomain.com
-4. Restart server
-```
-
-#### ❌ Email Not Sending
-```bash
-Error: Gmail authentication failed
-
-Solution:
-1. For Gmail API:
-   - Enable Gmail API in Google Cloud Console
-   - Download credentials JSON
-   - Set GMAIL_CLIENT_ID and SECRET
-   
-2. For IMAP/SMTP:
-   - Use app password (not account password)
-   - Enable "Less secure app access" (if applicable)
-   - Verify SMTP_HOST and PORT (587 for TLS)
-```
-
-### Debug Mode
-```bash
-# Enable debug logging
-LOG_LEVEL=debug npm run dev
-
-# See detailed database queries
-NODE_ENV=development npm run dev
-
-# Check environment variables
-node -e "console.log(process.env)"
-```
+There are also tests for email threading and double-reply prevention, listing and quote confirmation, lessons, analytics, rules versioning, knowledge include/exclude, and key encryption.
 
 ---
 
-## Performance
+## Security and privacy
 
-### Benchmarks
-```
-Metric                          Target      Current
-─────────────────────────────────────────────────────
-Chat API Response Time          < 2s        1.2s ✅
-Matching Algorithm (20 reqs)    < 500ms     320ms ✅
-Database Query (worst case)     < 100ms     85ms ✅
-Concurrent Users               100+        150+ ✅
-Daily Requests Capacity        50K+        75K+ ✅
-```
-
-### Optimization Tips
-
-**Database**
-```bash
-✓ Connection pooling enabled (default: 10)
-✓ Indexes on category_id, city, status
-✓ Foreign key constraints for data integrity
-✓ Query optimization for matching algorithm
-```
-
-**AI Providers**
-```bash
-✓ Token counting to minimize cost
-✓ Provider fallback chain (Gemini → OpenAI → Claude)
-✓ Caching common questions (TODO)
-✓ Batch API calls where possible
-```
-
-**Scaling**
-```bash
-✓ Horizontal scaling via Railway
-✓ Database read replicas (Railway PostgreSQL)
-✓ Redis caching (optional)
-✓ CDN for static assets (Vercel)
-```
+- bcrypt password hashes, JWT logins (24 h), and role checks on every admin and supplier route.
+- AI keys are encrypted with AES-256-GCM using `APP_SECRET`, never returned by the API, and decrypted only in memory.
+- Phone numbers and emails are masked in `ticket_messages`. Raw values are kept only in `requirements`, `emails`, `ticket_contacts` (until the requirement is saved) and email drafts that must be sent as written.
+- Prompt-trick detection in buyer chat, supplier chat and email. The AI is told never to invent suppliers, prices or phone numbers.
+- Parameterised SQL everywhere, input validation on every write, rate limits on login and chat, HTML escaping on public pages, and same-origin CORS by default.
 
 ---
 
-## Security
+## Project structure
 
-### Implemented Protections ✅
-
-**Input Validation**
 ```
-✓ All inputs sanitized before database
-✓ SQL parameter binding (mysql2/promise)
-✓ Type validation on all endpoints
+database/
+  schema.sql          all 22 tables
+  seed.sql            sample data (5 categories, 3 plans, 33 suppliers, 20 requirements, rules, skills)
+  setup.js            idempotent setup: tables, sample data, test logins, sitemap source, matching
+  init.js             `npm run db:init`
+public/               the app (index.html) and the sample IndiaMART website pages
+scripts/runMatching.js  matching script (`npm run match`)
+src/
+  server.js           Express routes, sitemap and supplier pages
+  db.js, dbConfig.js  MySQL pool (TLS for TiDB/Aiven)
+  middleware/         auth (JWT), validate
+  services/
+    matchingService.js     Part 0 matching, notification, accept/decline
+    knowledgeService.js    A: Knowledge Brain and vector search
+    rulesSkillsService.js  B: rules and skills with versions
+    aiProviderService.js   C: BYOK, encryption, fallback, call log
+    buyerChatService.js    D: buyer chat and requirement creation
+    supplierChatService.js E: supplier chat, listing updates, quotes
+    emailService.js        F: drafting, sending, threading
+    inboxService.js        F: IMAP inbox polling
+    ticketService.js       G / I: tickets, masking, prompt-trick detection
+    adminService.js        H: tickets, drafts, lessons, analytics
+    chatActions.js         Confirm-before-save protocol (pending_actions)
+tests/                unit and integration tests (node:test)
 ```
-
-**Authentication & Authorization**
-```
-✓ JWT token-based auth
-✓ Role-based access control (buyer/supplier/admin)
-✓ Token expiration (7 days configurable)
-✓ Password hashing (bcryptjs)
-```
-
-**Data Privacy**
-```
-✓ Supplier data isolation (Supplier A ≠ Supplier B)
-✓ Phone/email redacted in AI logs
-✓ Encrypted AI provider keys
-✓ HTTPS enforced in production
-```
-
-**AI Safety**
-```
-✓ Prompt injection prevention
-✓ Output validation for price/phone/email
-✓ Never invents supplier information
-✓ Limits response length
-```
-
-**Rate Limiting**
-```
-✓ API rate limiting per IP
-✓ AI provider quota monitoring
-✓ Cost tracking and alerts
-```
-
-### Security Checklist
-
-Before production:
-```bash
-□ Change ADMIN_EMAIL and ADMIN_PASSWORD
-□ Set strong JWT_SECRET (32+ characters)
-□ Enable HTTPS
-□ Configure firewall rules
-□ Set up database backups
-□ Enable error logging
-□ Monitor for suspicious activity
-□ Review access logs weekly
-□ Update dependencies: npm audit fix
-```
-
----
-
-## Contributing
-
-### Guidelines
-
-1. **Fork & Branch**
-   ```bash
-   git checkout -b feature/your-feature
-   ```
-
-2. **Code Style**
-   ```bash
-   npm run lint
-   ```
-
-3. **Test Your Changes**
-   ```bash
-   npm test
-   ```
-
-4. **Commit Message Format**
-   ```
-   [FEATURE|BUGFIX|DOCS|REFACTOR] - Short description
-   
-   Detailed explanation if needed.
-   ```
-
-5. **Push & Create PR**
-   ```bash
-   git push origin feature/your-feature
-   ```
-
-### Development Workflow
-
-```bash
-# Start development server (auto-reload)
-npm run dev
-
-# Run tests
-npm test
-
-# Check code quality
-npm run lint
-
-# Format code
-npm run format
-
-# Build for production
-npm run build
-```
-
-### Project Structure
-```
-IndiaMART-AI-Assistant/
-├── database/
-│   ├── schema.sql                # Database structure (16 tables)
-│   └── seed.sql                  # Sample data (30 suppliers, 20 reqs)
-├── public/
-│   ├── sitemap.xml               # Sample website sitemap
-│   ├── support.html              # Sample support page
-│   ├── how-to-sell.html          # Sample how-to page
-│   └── blog-b2b-sourcing.html    # Sample blog page
-├── src/
-│   └── services/
-│       ├── matchingService.js    # Requirement matching algorithm
-│       ├── aiProviderService.js  # Multi-AI BYOK & fallback
-│       ├── knowledgeService.js   # Knowledge Brain ingestion & search
-│       └── rulesSkillsService.js # Rules & skills management
-└── README.md                     # This file
-```
-
----
-
-## Roadmap
-
-### Phase 1 (Dec 3, 2026) ✅
-- [x] Database schema & sample data
-- [x] Matching algorithm
-- [x] Buyer chat API
-- [x] Supplier chat API (basic)
-- [x] Ticket management
-- [x] Security tests
-
-### Phase 2 (Dec 7, 2026)
-- [ ] Email assistant with Gmail integration
-- [ ] Admin console dashboard
-- [ ] Knowledge Brain (document upload)
-- [ ] Advanced safety features
-- [ ] Performance optimization
-
-### Future Enhancements
-- [ ] Mobile app (React Native)
-- [ ] Video chat support
-- [ ] Multi-language support (Hindi, Tamil, Telugu)
-- [ ] Advanced analytics & reporting
-- [ ] Machine learning recommendations
-
----
-
-## Support
-
-### Getting Help
-
-| Issue | Resource |
-|-------|----------|
-| General questions | Check [Troubleshooting](#troubleshooting) section |
-| Bug reports | Open GitHub issue with logs |
-| Feature requests | Discussions tab in GitHub |
-| Security issues | Email security@imas.local |
-
-### Useful Links
-- [MySQL Documentation](https://dev.mysql.com/doc/)
-- [Express.js Guide](https://expressjs.com/)
-- [Gemini API Docs](https://ai.google.dev/)
-- [OpenAI API Reference](https://platform.openai.com/docs)
-- [Railway Deployment Guide](https://docs.railway.app/)
-
----
-
-## Performance Monitoring
-
-### Key Metrics to Track
-```
-Daily Active Users (DAU)
-Chat Response Time
-AI Provider Cost
-Database Query Performance
-Error Rate
-Supplier Acceptance Rate
-Requirement Closure Rate
-```
-
-### Recommended Tools
-- **Monitoring**: New Relic / Datadog
-- **Error Tracking**: Sentry
-- **Analytics**: Google Analytics 4
-- **Logging**: ELK Stack / Cloudflare
-
----
-
-## Authors & Credits
-
-- **Created**: Dec 2026
-- **Status**: Production Ready
-- **Maintainer**: IndiaMART AI Team
-
----
 
 ## License
 
-MIT License - See [LICENSE](LICENSE) file for details
-
----
-
-<div align="center">
-
-
-[⬆ Back to top](#)
-
-**Last Updated**: 2 Dec 2026 
-
-</div>
+MIT

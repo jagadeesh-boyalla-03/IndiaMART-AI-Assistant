@@ -1,16 +1,32 @@
 {
   "name": "indiamart-ai-assistant",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "AI-powered marketplace assistant for IndiaMART",
   "main": "src/server.js",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "start:prod": "node database/init.js && node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "db:init": "node database/init.js",
+    "match": "node scripts/runMatching.js"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
-    "mysql2": "^3.9.7"
+    "express-rate-limit": "^8.7.5",
+    "imapflow": "^2.12.2",
+    "jsonwebtoken": "^9.0.3",
+    "mailparser": "^3.15.2",
+    "mammoth": "^1.13.0",
+    "multer": "^2.5.0",
+    "mysql2": "^3.9.7",
+    "nodemailer": "^10.6.3",
+    "pdf-parse": "^2.4.5"
   }
 }

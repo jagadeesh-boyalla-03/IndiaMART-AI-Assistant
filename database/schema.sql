@@ -1,9 +1,8 @@
 -- IndiaMART AI Assistant (IMAS) - Database Schema
--- 5 Existing IndiaMART Tables + 11 New AI Layer Tables
-
-
-CREATE DATABASE IF NOT EXISTS indiamart_ai;
-USE indiamart_ai;
+-- 5 existing IndiaMART tables + 17 new AI layer tables, all in ONE MySQL database.
+-- The database itself is created by `npm run db:init` (database/setup.js) using DB_NAME,
+-- so this file works on TiDB Serverless, Aiven, Railway and local MySQL alike.
+-- On TiDB, setup.js swaps `embedding JSON` for `embedding VECTOR(64)` before running this file.
 
 -- PART 0: EXISTING INDIAMART TABLES (DO NOT MODIFY COLUMNS)
 
@@ -162,6 +161,7 @@ CREATE TABLE IF NOT EXISTS ticket_messages (
     masked_text LONGTEXT NULL,
     is_draft BOOLEAN DEFAULT FALSE,
     draft_status ENUM('none', 'pending', 'approved', 'rejected') DEFAULT 'none',
+    feedback ENUM('none', 'good', 'bad') DEFAULT 'none' COMMENT 'Admin Good/Bad mark on AI answers',
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (ticket_id) REFERENCES tickets(ticket_id) ON DELETE CASCADE
 );
@@ -169,7 +169,7 @@ CREATE TABLE IF NOT EXISTS ticket_messages (
 -- 14. emails
 CREATE TABLE IF NOT EXISTS emails (
     email_id INT AUTO_INCREMENT PRIMARY KEY,
-    ticket_id INT NOT NULL,
+    ticket_id INT NULL COMMENT 'NULL for system emails such as supplier match notifications',
     message_id_header VARCHAR(255) NOT NULL UNIQUE,
     in_reply_to VARCHAR(255) NULL,
     thread_id VARCHAR(255) NOT NULL,
@@ -189,6 +189,7 @@ CREATE TABLE IF NOT EXISTS lessons (
     question TEXT NOT NULL,
     bad_answer TEXT NOT NULL,
     correct_answer TEXT NOT NULL,
+    source_message_id INT NULL COMMENT 'ticket_messages.message_id that was marked Bad',
     is_active BOOLEAN DEFAULT TRUE,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -202,4 +203,75 @@ CREATE TABLE IF NOT EXISTS listing_changes (
     new_value TEXT NOT NULL,
     confirmed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id)
+);
+
+-- 17. auth_users (Admin & Supplier login accounts)
+CREATE TABLE IF NOT EXISTS auth_users (
+    user_id INT AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    role ENUM('admin', 'supplier') NOT NULL,
+    supplier_id INT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id)
+);
+
+-- 18. rules_versions
+CREATE TABLE IF NOT EXISTS rules_versions (
+    version_id INT AUTO_INCREMENT PRIMARY KEY,
+    rule_id INT NOT NULL,
+    version_number INT NOT NULL,
+    rule_name VARCHAR(150) NOT NULL,
+    rule_text TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (rule_id) REFERENCES rules(rule_id) ON DELETE CASCADE
+);
+
+-- 19. skills_versions
+CREATE TABLE IF NOT EXISTS skills_versions (
+    version_id INT AUTO_INCREMENT PRIMARY KEY,
+    skill_id INT NOT NULL,
+    version_number INT NOT NULL,
+    skill_name VARCHAR(150) NOT NULL,
+    trigger_keywords TEXT NOT NULL,
+    steps_text TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (skill_id) REFERENCES skills(skill_id) ON DELETE CASCADE
+);
+
+-- 20. excluded_pages (persists individual page exclusions across sitemap resyncs)
+CREATE TABLE IF NOT EXISTS excluded_pages (
+    exclude_id INT AUTO_INCREMENT PRIMARY KEY,
+    source_id INT NULL,
+    page_url VARCHAR(2048) NOT NULL,
+    -- SHA-256 of page_url. A UNIQUE index directly on a long URL is over MySQL's 3072-byte index limit
+    -- (1000 utf8mb4 characters = 4000 bytes), so uniqueness is enforced on this 64-character hash.
+    page_hash CHAR(64) NOT NULL UNIQUE,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (source_id) REFERENCES knowledge_sources(source_id) ON DELETE CASCADE
+);
+
+-- 21. pending_actions (anything the AI proposes in chat is stored here and only executed after Confirm)
+CREATE TABLE IF NOT EXISTS pending_actions (
+    action_id INT AUTO_INCREMENT PRIMARY KEY,
+    ticket_id INT NOT NULL,
+    action_type ENUM('requirement', 'listing_update', 'quote') NOT NULL,
+    supplier_id INT NULL COMMENT 'Owner of a supplier action; NULL for buyer requirements',
+    payload JSON NOT NULL,
+    status ENUM('pending', 'confirmed', 'cancelled') DEFAULT 'pending',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL,
+    FOREIGN KEY (ticket_id) REFERENCES tickets(ticket_id) ON DELETE CASCADE,
+    FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id)
+);
+
+-- 22. ticket_contacts (buyer email/phone typed in chat; kept out of the message log, used only to save the requirement)
+CREATE TABLE IF NOT EXISTS ticket_contacts (
+    ticket_id INT PRIMARY KEY,
+    email VARCHAR(255) NULL,
+    phone VARCHAR(20) NULL,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (ticket_id) REFERENCES tickets(ticket_id) ON DELETE CASCADE
 );
